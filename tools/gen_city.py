@@ -14,7 +14,7 @@ Outputs (2172 x 724, scene coordinates):
 
 Layout after the street was narrowed (far side moved down 14 px):
   y 0-362 sky and skyline (buildings stand on the far shore at y 362)
-  y 362-382 bay water, 382-388 sea wall, 388-446 green belt with trees + lamps
+  y 362-401 lake water, 401-446 green belt with trees + lamps
   y 446-481 far pavement and kerb, 481-535 road (median 500-510)
   y 535-556 near pavement, 556-564 station roof slab; below 564 the station
   (drawn by scripts/station.gd) is copied unchanged from the previous base.
@@ -28,6 +28,7 @@ mass stays lower (tops y 228-305) so every landmark stands out.
 Run from the project root:  python tools/gen_city.py
 """
 from pathlib import Path
+import json
 import numpy as np
 from PIL import Image
 
@@ -46,6 +47,20 @@ win_class = np.zeros((H, W), np.uint8)
 win_id = np.zeros((H, W), np.uint16)
 show = np.zeros((H, W), np.uint8)
 next_id = [1]
+buildings_meta = []
+
+
+def record_building(code, x0, top, x1, layer, base=SHORE):
+    bx0, bx1 = max(0, int(x0)), min(W, int(x1))
+    by0, by1 = max(0, int(top)), min(H, int(base))
+    if bx1 - bx0 < 6 or by1 - by0 < 6:
+        return
+    buildings_meta.append({
+        "id": len(buildings_meta),
+        "code": code,
+        "layer": layer,
+        "rect": [bx0, by0, bx1 - bx0, by1 - by0],
+    })
 
 OFFICE, HOME, BEACON = 40, 80, 120
 
@@ -69,6 +84,7 @@ def put(x0, y0, x1, y1, color, d=None, opaque=True):
     img[y0:y1, x0:x1, 3] = 255
     if opaque:
         sky[y0:y1, x0:x1] = 0
+        water[y0:y1, x0:x1] = 0
         win_class[y0:y1, x0:x1] = 0
         show[y0:y1, x0:x1] = 0
     if d is not None:
@@ -334,10 +350,13 @@ def far_towers():
         kind = rng.random()
         if kind < 0.45:
             office_glass(x, x + w, top, 0.62, glass=rng.choice(["5d7f96", "6a8a96", "577a8c"]), frame="aebcc4")
+            record_building("far_office", x, top, x + w, "far")
         elif kind < 0.8:
             residential(x, x + w, top, 0.62, rng.choice(["d6cdb8", "cfd3cf", "d9c7a8", "c7ccc4"]))
+            record_building("far_home", x, top, x + w, "far")
         else:
             office_ribbon(x, x + w, top, 0.62)
+            record_building("far_office", x, top, x + w, "far")
         x += w + int(rng.integers(2, 16))
 
 
@@ -353,16 +372,22 @@ def near_layer():
         near_mark = any(a - 10 < x + w and x < b + 10 for a, b in LANDMARK_SPANS)
         r = rng.random()
         if near_mark or r < 0.35:
-            walkup(x, x + w + 14, int(rng.integers(326, 340)), 0.06,
+            top = int(rng.integers(326, 340))
+            walkup(x, x + w + 14, top, 0.06,
                    rng.choice(["c99b76", "d8c3a0", "bfc4bd", "d2b48c", "c6b39a"]))
+            record_building("walkup", x, top - 2, x + w + 14, "near")
             x += w + 14
         elif r < 0.65:
-            residential(x, x + w, int(rng.integers(262, 312)), 0.14,
+            top = int(rng.integers(262, 312))
+            residential(x, x + w, top, 0.14,
                         rng.choice(["e2dccb", "d7d9d2", "e0cfae", "cdd5d3"]))
+            record_building("near_home", x, top, x + w, "near")
             x += w
         else:
-            office_glass(x, x + w, int(rng.integers(255, 305)), 0.16,
+            top = int(rng.integers(255, 305))
+            office_glass(x, x + w, top, 0.16,
                          glass=rng.choice(["4c7088", "56808e", "4a6a7c"]), frame="a9b8c0")
+            record_building("near_office", x, top, x + w, "near")
             x += w
         x += int(rng.integers(1, 7))
         i += 1
@@ -374,37 +399,32 @@ def bay_and_promenade():
     for x in range(0, W, 3):
         if rng.random() < 0.5:
             px(x, SHORE - 4, C("557560"), 0.2)
-    # Bay water (reflections drawn live by the shader).
-    for y in range(SHORE, 382):
-        t = (y - SHORE) / 20
-        put(0, y, W, y + 1, shade(C("3f7385"), 1.0 - 0.15 * t), 0.0)
+    # Lake water (reflections drawn live by the shader, y 362..400).
+    for y in range(SHORE, 401):
+        t = (y - SHORE) / 39.0
+        put(0, y, W, y + 1, shade(C("3f7385"), 1.0 - 0.18 * t), 0.0)
         water[y] = 1.0
-    # Lake edge: the stone embankment, railing, reeds and ducks are live art
-    # in scripts/park.gd, drawn over this water band.
-    put(0, 382, W, 412, C("7a9a72"), 0.0)
-    # Green belt.
-    put(0, 388, W, 446, C("5f8f4f"), 0.0)
-    noise = rng.random((58, W))
-    g = img[388:446, :, :3].astype(np.float32)
+    # Green belt starts right at the stone embankment seam (y 401..446).
+    put(0, 401, W, 446, C("5f8f4f"), 0.0)
+    noise = rng.random((45, W))
+    g = img[401:446, :, :3].astype(np.float32)
     g[noise < 0.12] *= 0.82
     g[noise > 0.93] *= 1.12
-    img[388:446, :, :3] = np.clip(g, 0, 255).astype(np.uint8)
+    img[401:446, :, :3] = np.clip(g, 0, 255).astype(np.uint8)
     put(0, 436, W, 446, C("47763e"), 0.0)   # clipped hedge
     for x in range(0, W, 4):
         px(x + (x // 4) % 2, 436, C("6c9c56"), 0.0)
     lamps = [28, 236, 390, 549, 749, 918, 1139, 1296, 1470, 1651, 1839, 2013, 2157]
-    # Trees between lamps: banyans (榕树) and the odd royal palm.
-    courts = [(940, 1130), (1140, 1550)]   # basketball court, then the park lawn
+    # Keep rng stream identical while delegating 3D layered park trees to scripts/park.gd
+    # (drawn in front of the lake embankment & railing so nothing slices across tree canopies!).
+    courts = [(940, 1130), (1140, 1550)]
     for i in range(len(lamps) - 1):
         a, b = lamps[i], lamps[i + 1]
         for k in range(2):
             cx = int(a + (b - a) * (0.3 + 0.4 * k) + rng.integers(-8, 8))
             if any(lo - 20 < cx < hi + 20 for lo, hi in courts):
                 continue
-            if rng.random() < 0.7:
-                banyan(cx, int(rng.integers(11, 17)))
-            else:
-                palm(cx)
+            _ = rng.random()
     for x in lamps:
         put(x, 418, x + 1, 446, C("4b5358"), 0.0)
         put(x - 3, 417, x + 4, 418, C("4b5358"), 0.0)
@@ -519,14 +539,22 @@ def build():
     hills()
     far_towers()
     tencent(596)
+    record_building("tencent", 574, 207, 624, "landmark")
     spring_bamboo(780)
+    record_building("spring_bamboo", 759, 123, 801, "landmark")
     seg_plaza(940)
+    record_building("seg_plaza", 924, 153, 956, "landmark")
     ping_an(1110)
+    record_building("ping_an", 1089, 50, 1131, "landmark")
     stock_exchange(1222)
+    record_building("stock_exchange", 1188, 249, 1256, "landmark")
     kk100(1340)
+    record_building("kk100", 1322, 137, 1358, "landmark")
     diwang(1470)
+    record_building("diwang", 1454, 133, 1490, "landmark")
     near_layer()
     civic_centre(1000, 1230)
+    record_building("civic_centre", 1000, 318, 1230, "landmark")
     bay_and_promenade()
     road_and_near_side()
     print(f"despeckled {despeckle()} lone bright texels")
@@ -548,6 +576,7 @@ def build():
     Image.fromarray((masks * 255 + 0.5).astype(np.uint8), "RGBA").save(out / "city-masks.png", optimize=True)
     win = np.stack([win_class, (win_id >> 8).astype(np.uint8), (win_id & 255).astype(np.uint8), show], axis=2)
     Image.fromarray(win, "RGBA").save(out / "city-windows.png", optimize=True)
+    (out / "city-buildings.json").write_text(json.dumps(buildings_meta, ensure_ascii=False, indent=1), encoding="utf-8")
     colours = len(np.unique(img[:SURFACE_END].reshape(-1, 4)[:, :3], axis=0))
     print(f"windows {next_id[0] - 1}  beacons {(win_class == BEACON).sum()}  light-show px {(show > 0).sum()}")
     print(f"sky {sky[:SURFACE_END].mean():.1%}  surface colours {colours}")

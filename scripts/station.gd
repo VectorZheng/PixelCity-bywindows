@@ -68,7 +68,7 @@ static func draw_glass(canvas: Node2D, width: float, seconds: float, font: Font 
 		_glass_pane(canvas, Rect2(center + 9, GLASS_TOP + 2, centers[i + 1] - center - 18, 66), width)
 		for x in [center - 9, center + 9, center - gap, center + gap]:
 			if x < 0 or x >= width: continue
-			canvas.draw_texture_rect_region(ART, Rect2(x - 0.5, GLASS_TOP + 1, 1, 68), POST_SOURCE)
+			canvas.draw_texture_rect_region(ART, Rect2(x - 0.5, GLASS_TOP + 1, 1, 68), POST_SOURCE, Color(0.86, 0.90, 0.92, 0.80))
 		for side in [-1.0, 1.0]:
 			var sticker_x: float = center + side * (3.0 + gap)
 			if sticker_x < 0 or sticker_x + 3 >= width: continue
@@ -91,8 +91,8 @@ static func draw_glass(canvas: Node2D, width: float, seconds: float, font: Font 
 static func _glass_pane(canvas: Node2D, pane: Rect2, width: float) -> void:
 	var clipped := pane.intersection(Rect2(0, GLASS_TOP, width, THRESHOLD - GLASS_TOP))
 	if not clipped.has_area(): return
-	canvas.draw_texture_rect_region(ART, clipped, PANE_SOURCE, Color(0.91, 0.97, 1.0, 0.20))
-	canvas.draw_line(Vector2(clipped.position.x, 676), Vector2(clipped.end.x, 676), Color(0.63, 0.76, 0.78, 0.24), 1)
+	canvas.draw_texture_rect_region(ART, clipped, PANE_SOURCE, Color(0.91, 0.97, 1.0, 0.13))
+	canvas.draw_line(Vector2(clipped.position.x, 676), Vector2(clipped.end.x, 676), Color(0.63, 0.76, 0.78, 0.15), 1)
 
 static func escalator_points(right: bool, shift: float) -> PackedVector2Array:
 	var points := PackedVector2Array([
@@ -169,6 +169,7 @@ static func draw_header(canvas: Node2D, width: float, seconds: float, font: Font
 	var height := 11.0
 	canvas.draw_rect(Rect2(0, top - 1, width, 1), Color("c9d1d4"))
 	canvas.draw_rect(Rect2(0, top, width, height), COVER_BLUE)
+	canvas.draw_rect(Rect2(0, top + height - 1.4, width, 1.4), MetroLine.colour())
 	canvas.draw_rect(Rect2(0, top + height, width, 1), Color("8a979c"))
 	var centers := door_centers(width)
 	var active := Transit.platform_door_centers()

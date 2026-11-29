@@ -64,6 +64,34 @@ func _initialize() -> void:
 				assert(is_equal_approx(Transit.bus_doors(time + (8 if person.promenade else 32)), 1.0))
 	assert(crossings > 0)
 	# Follow a complete street -> entrance -> escalator -> platform trip, and
+	# verify boarding/alighting walk animation and crowd platform transit loop.
+	var anim_sim = Residents.new()
+	var boarder: Dictionary = anim_sim.people[0]
+	boarder.x = 1100.0
+	boarder.state = "walk"
+	var w0: float = boarder.walk_distance
+	for i in range(10): anim_sim.step(0.1, 64.5 + i * 0.1, false)
+	assert(boarder.state == "boarding" and boarder.moving and boarder.walk_distance > w0 + 5.0)
+	boarder.state = "alighting"
+	boarder.timer = 2.0
+	boarder.door_x = 1100.0
+	boarder.x = 1100.0
+	var w1: float = boarder.walk_distance
+	for i in range(10): anim_sim.step(0.1, 65.0 + i * 0.1, false)
+	assert(boarder.state == "alighting" and boarder.moving and boarder.walk_distance > w1 + 5.0)
+	var Crowd = load("res://scripts/crowd.gd")
+	var crowd_sim = Crowd.new(19)
+	var seen_wait_metro := false
+	var seen_board_metro := false
+	var seen_alight_metro := false
+	for tick in range(1600):
+		var sec := tick * 0.1
+		crowd_sim.step(0.1, 8.2, 2172.0, [85.0], false, {"shift": 0.0, "far_x": 896.0, "cafe_open": true, "open": true}, sec)
+		for cp in crowd_sim.people:
+			if cp.stage == "wait_metro": seen_wait_metro = true
+			elif cp.stage == "board_metro": seen_board_metro = true
+			elif cp.stage == "alight_metro": seen_alight_metro = true
+	assert(seen_wait_metro and seen_board_metro and seen_alight_metro)
 	# its reverse. The same geometry is used by the simulation and renderer.
 	for shift in [0.0, 400.0, 526.0]:
 		# Only this side's entrance remains: its down escalator follows the art,

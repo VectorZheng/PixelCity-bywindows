@@ -25,6 +25,7 @@ func _init() -> void:
 			"umbrella_open": 1.0, "stop_cooldown": 0.0, "destination": -1.0, "trip_no": 0, "purpose": "出门", "place": "", "trip_mode": "walk", "vehicle": "", "ride_elapsed": 0.0})
 		people[-1].station_due = 0.0 if i == 16 else 12.0
 		people[-1].escalator_progress = 0.0
+		people[-1].door_x = METRO_DOOR_X if i == 1 else Transit.pick_train_door(i * 3 + 1)
 	people[16].x = 600.0
 
 func step(delta: float, seconds: float, raining: bool, hour: int = 12) -> void:
@@ -39,14 +40,15 @@ func step(delta: float, seconds: float, raining: bool, hour: int = 12) -> void:
 func _step_once(dt: float, seconds: float, raining: bool, hour: int) -> void:
 	for p in people:
 		var old_x: float = p.x
+		var old_walk: float = p.walk_distance
 		_update_person(p, dt, seconds, raining, hour)
 		var distance: float = absf(p.x - old_x)
 		# Teleports after a ride are scene transitions, not steps.
 		if distance <= 30.0 * dt + 0.001:
 			p.walk_distance += distance
-			p.moving = distance > 0.00001
+			p.moving = distance > 0.00001 or (p.walk_distance - old_walk) > 0.00001
 		else:
-			p.moving = false
+			p.moving = (p.walk_distance - old_walk) > 0.00001
 		if p.state in StationRoutes.ESCALATOR_STATES:
 			p.moving = false
 	_check_greetings()
@@ -82,6 +84,7 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 		return
 	if p.state == "car_boarding":
 		p.timer -= dt
+		p.walk_distance += 11.0 * dt
 		if p.timer <= 0.0:
 			p.state = "car_onboard"
 			p.timer = 20.0
@@ -94,6 +97,7 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 		return
 	if p.state == "car_exit":
 		p.timer -= dt
+		p.walk_distance += 11.0 * dt
 		if p.timer <= 0.0:
 			p.state = "walk"
 			p.stop_cooldown = 20.0
@@ -117,10 +121,18 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 		if p.ride_elapsed > 20.0 and doors_open:
 			p.state = "alighting"
 			p.timer = Transit.PASSENGER_TRANSITION_SECONDS
-			p.x = FAR_DOOR_X if p.vehicle == "far_bus" else (1100.0 if p.vehicle == "near_bus" else METRO_DOOR_X)
+			var exit_door: float = FAR_DOOR_X if p.vehicle == "far_bus" else (1100.0 if p.vehicle == "near_bus" else Transit.pick_train_door(int(p.id) * 5 + int(p.trip_no)))
+			p.door_x = exit_door
+			p.x = exit_door
+			p.direction = 1 if (int(p.id) + int(p.trip_no)) % 2 == 0 else -1
 		return
 	if p.state == "alighting":
 		p.timer -= dt
+		var alight_door: float = float(p.get("door_x", FAR_DOOR_X if p.promenade else (1100.0 if not p.platform else METRO_DOOR_X)))
+		var clear_x := alight_door + float(p.direction) * 9.5
+		if p.timer < Transit.PASSENGER_TRANSITION_SECONDS * 0.65:
+			p.x = move_toward(float(p.x), clear_x, 8.5 * dt)
+		p.walk_distance += 12.5 * dt
 		if p.timer <= 0.0:
 			p.state = "walk"
 			p.wait_cooldown = 30.0
@@ -132,7 +144,12 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 	if p.state in ["greet", "boarding", "idle"]:
 		p.timer -= dt
 		if p.state == "boarding":
-			p.x = move_toward(p.x, FAR_DOOR_X if p.promenade else (1100.0 if not p.platform else METRO_DOOR_X), 16.0 * dt)
+			var b_door: float = FAR_DOOR_X if p.promenade else (1100.0 if not p.platform else float(p.get("door_x", Transit.nearest_train_door(float(p.x)))))
+			if absf(float(p.x) - b_door) > 0.2:
+				p.direction = 1 if b_door > float(p.x) else -1
+			p.x = move_toward(float(p.x), b_door, 16.0 * dt)
+			if p.timer > 0.25:
+				p.walk_distance += 12.5 * dt
 		if p.timer <= 0.0:
 			if p.state == "boarding":
 				p.vehicle = "metro" if p.platform else ("far_bus" if p.promenade else "near_bus")
@@ -206,12 +223,19 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 	var wants_bus: bool = p.wait_at_stop and p.wait_cooldown <= 0.0 and bus_phase >= 14.0 and bus_phase < 33.0
 	var wants_train: bool = p.platform and p.wait_cooldown <= 0.0 and (p.id == 1 or p.trip_mode == "metro") and train_phase >= 8.0 and train_phase < 42.0
 	if wants_bus or wants_train:
-		var door := 1100.0 if wants_bus else METRO_DOOR_X
-		if absf(p.x - door) > 0.001: p.direction = 1 if door > p.x else -1
-		p.x = move_toward(p.x, door, 18.0 * dt)
+		var px_now: float = float(p.x)
+		var near_d := Transit.nearest_train_door(px_now)
+		var door: float = 1100.0 if wants_bus else Transit.nearest_train_door(px_now if absf(px_now - near_d) < 32.0 else float(p.get("door_x", METRO_DOOR_X)))
+		if wants_train: p.door_x = door
 		var stopped: bool = Transit.passenger_crossing_allowed(seconds, "near_bus" if wants_bus else "metro")
-		if stopped and absf(p.x - door) < 18.0:
+		# Queue slightly to the side of the door while the vehicle approaches so alighting riders have room.
+		var side_offset: float = 0.0 if stopped else (-6.5 if int(p.id) % 2 == 0 else 6.5)
+		var wait_spot := door + side_offset
+		if absf(px_now - wait_spot) > 0.2: p.direction = 1 if wait_spot > px_now else -1
+		p.x = move_toward(px_now, wait_spot, 18.0 * dt)
+		if stopped and absf(float(p.x) - door) < 18.0:
 			p.state = "boarding"
+			p.door_x = door
 			p.timer = Transit.PASSENGER_TRANSITION_SECONDS
 			p.mood = "乘车"
 		return
@@ -274,7 +298,9 @@ func _update_station_trip(p: Dictionary, dt: float, seconds: float, raining: boo
 		if p.escalator_progress >= 1.0:
 			p.platform = down
 			p.state = "walk" if down else "exit_metro"
-			p.destination = METRO_DOOR_X if down else -1.0
+			var chosen_door: float = Transit.pick_train_door(int(p.id) * 3 + int(p.trip_no))
+			p.door_x = chosen_door
+			p.destination = chosen_door if down else -1.0
 			p.trip_mode = "metro" if down else "walk"
 			p.wait_cooldown = 0.0
 			p.station_due = seconds + 120.0

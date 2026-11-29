@@ -44,7 +44,8 @@ func _initialize() -> void:
 				if person.state == "shelter": assert(text.contains("没带伞"))
 				if person.state == "greet": assert(text.contains("宋小满") or text.contains("顾清和"))
 				var lines: Array = Profiles.card_lines(person, seconds, sim.people, {"year": 2026, "month": 11, "day": 19})
-				assert(lines.size() == 8)
+				assert(lines.size() == 9)
+				assert(str(lines[2][0]) == "职业" and str(lines[3][0]) == "公司")
 				for line in lines: assert(not str(line[1]).is_empty() and not str(line[1]).contains("%"))
 	for state in ["walk", "wait_bus", "shelter", "boarding", "escalator_down"]:
 		assert(seen_states.has(state))

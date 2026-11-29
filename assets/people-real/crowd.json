@@ -2,97 +2,145 @@
  {
   "sheet": 0,
   "row": 0,
-  "kind": "commuter",
-  "desc": "白衬衫男白领，深色西裤，蓝色工牌挂绳，黑双肩包"
+  "kind": "formal",
+  "desc": "藏青全套西装男，白衬衫红领带，手提公文包"
  },
  {
   "sheet": 0,
   "row": 1,
-  "kind": "commuter",
-  "desc": "浅蓝衬衫女白领，深灰铅笔裙，长发，手拿咖啡"
+  "kind": "formal",
+  "desc": "炭黑西装男，浅蓝衬衫蓝领带，戴眼镜，斜挎电脑包"
  },
  {
   "sheet": 0,
   "row": 2,
-  "kind": "commuter",
-  "desc": "藏青西装男，白衬衫，戴眼镜，斜挎电脑包"
+  "kind": "formal",
+  "desc": "深灰西装外套男，白衬衫蓝色工牌，手拿美式咖啡"
  },
  {
   "sheet": 0,
   "row": 3,
-  "kind": "commuter",
-  "desc": "深灰西装外套女，白内搭黑裤，马尾，边走边看手机"
+  "kind": "formal",
+  "desc": "黑色职业西装女，浅蓝内搭黑西裤，盘发，斜挎电脑包"
  },
  {
   "sheet": 1,
   "row": 0,
-  "kind": "commuter",
-  "desc": "浅蓝衬衫男，炭灰裤，电脑包，手拿咖啡"
+  "kind": "formal",
+  "desc": "藏青西装套裙女，白内搭铅笔裙，波波头，手提包"
  },
  {
   "sheet": 1,
   "row": 1,
-  "kind": "commuter",
-  "desc": "白衬衫女，黑色铅笔裙，短发波波头，工牌，手提包"
+  "kind": "formal",
+  "desc": "深灰西装外套女，白内搭黑西裤，马尾，边走边看手机"
  },
  {
   "sheet": 1,
   "row": 2,
-  "kind": "commuter",
-  "desc": "浅蓝衬衫男程序员，戴眼镜，灰双肩包，看手机"
+  "kind": "formal",
+  "desc": "挺括白衬衫男，黑西裤领带，蓝色工牌，双肩电脑包"
  },
  {
   "sheet": 1,
   "row": 3,
-  "kind": "commuter",
-  "desc": "黑西装外套女，浅蓝内搭，盘发，斜挎电脑包"
+  "kind": "formal",
+  "desc": "浅蓝正装衬衫女，深灰铅笔裙，长发，手拿咖啡"
  },
  {
   "sheet": 2,
+  "row": 0,
+  "kind": "casual",
+  "desc": "白色宽松T恤男，浅蓝牛仔裤，帆布鞋，休闲双肩包"
+ },
+ {
+  "sheet": 2,
+  "row": 1,
+  "kind": "casual",
+  "desc": "薄荷绿连帽卫衣男，卡其休闲裤，运动鞋，戴耳机"
+ },
+ {
+  "sheet": 2,
+  "row": 2,
+  "kind": "casual",
+  "desc": "鹅黄休闲开衫女，米白阔腿裤，小白鞋，帆布托特包"
+ },
+ {
+  "sheet": 2,
+  "row": 3,
+  "kind": "casual",
+  "desc": "珊瑚粉针织衫女，浅灰百褶长裙，平底鞋，小挎包"
+ },
+ {
+  "sheet": 3,
+  "row": 0,
+  "kind": "casual",
+  "desc": "海魂蓝休闲POLO男，灰休闲裤，运动鞋，边走边刷手机"
+ },
+ {
+  "sheet": 3,
+  "row": 1,
+  "kind": "casual",
+  "desc": "运动装路人，珊瑚橙速干T恤，黑运动短裤，白跑鞋"
+ },
+ {
+  "sheet": 3,
+  "row": 2,
+  "kind": "casual",
+  "desc": "浅卡其休闲夹克男，深蓝牛仔裤，手拿冰咖啡"
+ },
+ {
+  "sheet": 3,
+  "row": 3,
+  "kind": "casual",
+  "desc": "白发老人，微驼背慢步，咖色休闲夹克灰裤"
+ },
+ {
+  "sheet": 4,
   "row": 0,
   "kind": "student",
-  "desc": "深圳校服男生，白色拉链运动上衣宝蓝袖，蓝运动裤白边，大书包"
+  "desc": "深圳校服男生，白蓝拉链运动校服，大书包"
  },
  {
-  "sheet": 2,
+  "sheet": 4,
   "row": 1,
   "kind": "student",
   "desc": "深圳校服女生，马尾，白蓝校服运动套装，大书包"
  },
  {
-  "sheet": 2,
+  "sheet": 4,
   "row": 2,
   "kind": "student",
   "desc": "深圳校服男生，短发，白蓝校服，灰色大书包，看手机"
  },
  {
-  "sheet": 2,
+  "sheet": 4,
   "row": 3,
   "kind": "student",
   "desc": "深圳校服女生，马尾，白蓝校服，藏青大书包"
  },
  {
-  "sheet": 3,
+  "sheet": 5,
   "row": 0,
   "kind": "night",
-  "desc": "美团外卖骑手（步行），黄色外套和头盔，反光条，提保温外卖袋"
+  "desc": "美团外卖骑手（步行），黄色工衣和头盔，提保温外卖袋"
  },
  {
-  "sheet": 3,
+  "sheet": 5,
   "row": 1,
   "kind": "night",
-  "desc": "夜班工人，深色连帽卫衣，深色裤子，斜挎包"
+  "desc": "饿了么外卖骑手（步行），蓝色工衣和头盔，提保温外卖袋"
  },
  {
-  "sheet": 3,
+  "sheet": 5,
   "row": 2,
-  "kind": "other",
-  "desc": "白发老人，微驼背慢步，咖色夹克灰裤"
+  "kind": "night",
+  "desc": "夜班技术员，深色连帽卫衣，深色长裤，斜挎包"
  },
  {
-  "sheet": 3,
+  "sheet": 5,
   "row": 3,
-  "kind": "other",
-  "desc": "运动装路人，珊瑚色速干T恤，黑色运动短裤，白跑鞋"
+  "kind": "night",
+  "desc": "夜班巡逻保安，深藏青制服反光条，深色长裤"
  }
 ]

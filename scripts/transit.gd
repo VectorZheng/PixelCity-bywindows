@@ -81,6 +81,21 @@ static func platform_door_centers() -> Array[float]:
 	for fraction in TRAIN_DOOR_FRACTIONS: result.append(750.0 + fraction * 660.0)
 	return result
 
+static func nearest_train_door(x: float) -> float:
+	var centers := platform_door_centers()
+	var best := centers[0]
+	var best_d := absf(x - best)
+	for c in centers:
+		var d := absf(x - c)
+		if d < best_d:
+			best = c
+			best_d = d
+	return best
+
+static func pick_train_door(index: int) -> float:
+	var centers := platform_door_centers()
+	return centers[posmod(index, centers.size())]
+
 static func platform_door_opening(seconds: float, center: float) -> float:
 	for door in platform_door_centers():
 		if absf(door - center) < 0.01: return train_doors(seconds)

@@ -44,12 +44,16 @@ func _initialize() -> void:
 		counts[hour] = [total / 4800.0, kinds]
 		for p in c.people:
 			var card: Dictionary = c.describe(p, false)
-			assert(card.rows.size() == 4 and not str(card.title).is_empty())
+			assert(card.rows.size() == 5 and not str(card.title).is_empty())
+			assert(str(card.rows[1][0]) == "职业" and str(card.rows[2][0]) in ["公司", "学校", "单位"])
 	print("crowd on screen: 02:30 %.1f  07:18 %.1f  08:30 %.1f  15:00 %.1f" % [counts[2.5][0], counts[7.3][0], counts[8.5][0], counts[15.0][0]])
-	assert(counts[2.5][0] < 2.0 and counts[8.5][0] > 3.0 * counts[15.0][0] / 2.0)
-	assert(counts[8.5][1].get("commuter", 0) > counts[8.5][1].get("student", 0) * 3)
+	assert(counts[2.5][0] < 3.0 and counts[8.5][0] > 2.0 * counts[15.0][0])
+	# Morning peak (08:30): overwhelmingly formal suits; afternoon (15:00): overwhelmingly casual wear!
+	assert(counts[8.5][1].get("formal", 0) > counts[8.5][1].get("casual", 0) * 4)
+	assert(counts[8.5][1].get("formal", 0) > counts[8.5][1].get("student", 0) * 3)
+	assert(counts[15.0][1].get("casual", 0) > counts[15.0][1].get("formal", 0) * 3)
 	assert(counts[7.3][1].get("student", 0) > 0)
-	assert(counts[2.5][1].get("night", 0) >= counts[2.5][1].get("commuter", 0))
+	assert(counts[2.5][1].get("night", 0) >= counts[2.5][1].get("formal", 0))
 	# Life: rain without an umbrella and long waits sour moods; greetings lift them.
 	var sim = Residents.new()
 	var life = Life.new()

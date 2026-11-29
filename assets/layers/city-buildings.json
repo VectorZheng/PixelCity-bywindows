@@ -1,0 +1,1311 @@
+[
+ {
+  "id": 0,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   0,
+   284,
+   19,
+   78
+  ]
+ },
+ {
+  "id": 1,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   32,
+   273,
+   17,
+   89
+  ]
+ },
+ {
+  "id": 2,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   56,
+   299,
+   18,
+   63
+  ]
+ },
+ {
+  "id": 3,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   76,
+   263,
+   28,
+   99
+  ]
+ },
+ {
+  "id": 4,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   111,
+   294,
+   29,
+   68
+  ]
+ },
+ {
+  "id": 5,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   152,
+   241,
+   18,
+   121
+  ]
+ },
+ {
+  "id": 6,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   185,
+   299,
+   30,
+   63
+  ]
+ },
+ {
+  "id": 7,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   228,
+   247,
+   30,
+   115
+  ]
+ },
+ {
+  "id": 8,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   261,
+   260,
+   31,
+   102
+  ]
+ },
+ {
+  "id": 9,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   302,
+   244,
+   31,
+   118
+  ]
+ },
+ {
+  "id": 10,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   335,
+   230,
+   31,
+   132
+  ]
+ },
+ {
+  "id": 11,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   372,
+   289,
+   25,
+   73
+  ]
+ },
+ {
+  "id": 12,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   407,
+   249,
+   24,
+   113
+  ]
+ },
+ {
+  "id": 13,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   438,
+   293,
+   31,
+   69
+  ]
+ },
+ {
+  "id": 14,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   479,
+   300,
+   18,
+   62
+  ]
+ },
+ {
+  "id": 15,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   500,
+   252,
+   23,
+   110
+  ]
+ },
+ {
+  "id": 16,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   530,
+   236,
+   17,
+   126
+  ]
+ },
+ {
+  "id": 17,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   557,
+   282,
+   23,
+   80
+  ]
+ },
+ {
+  "id": 18,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   595,
+   296,
+   27,
+   66
+  ]
+ },
+ {
+  "id": 19,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   629,
+   299,
+   29,
+   63
+  ]
+ },
+ {
+  "id": 20,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   668,
+   229,
+   32,
+   133
+  ]
+ },
+ {
+  "id": 21,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   707,
+   292,
+   31,
+   70
+  ]
+ },
+ {
+  "id": 22,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   751,
+   259,
+   20,
+   103
+  ]
+ },
+ {
+  "id": 23,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   781,
+   255,
+   23,
+   107
+  ]
+ },
+ {
+  "id": 24,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   818,
+   247,
+   33,
+   115
+  ]
+ },
+ {
+  "id": 25,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   864,
+   232,
+   32,
+   130
+  ]
+ },
+ {
+  "id": 26,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   906,
+   286,
+   24,
+   76
+  ]
+ },
+ {
+  "id": 27,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   938,
+   264,
+   33,
+   98
+  ]
+ },
+ {
+  "id": 28,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   980,
+   279,
+   27,
+   83
+  ]
+ },
+ {
+  "id": 29,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1012,
+   254,
+   16,
+   108
+  ]
+ },
+ {
+  "id": 30,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1034,
+   299,
+   22,
+   63
+  ]
+ },
+ {
+  "id": 31,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1062,
+   266,
+   25,
+   96
+  ]
+ },
+ {
+  "id": 32,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1098,
+   236,
+   24,
+   126
+  ]
+ },
+ {
+  "id": 33,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1134,
+   287,
+   22,
+   75
+  ]
+ },
+ {
+  "id": 34,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1167,
+   300,
+   30,
+   62
+  ]
+ },
+ {
+  "id": 35,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1209,
+   271,
+   30,
+   91
+  ]
+ },
+ {
+  "id": 36,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1241,
+   236,
+   29,
+   126
+  ]
+ },
+ {
+  "id": 37,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1275,
+   256,
+   30,
+   106
+  ]
+ },
+ {
+  "id": 38,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1308,
+   269,
+   23,
+   93
+  ]
+ },
+ {
+  "id": 39,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1336,
+   245,
+   16,
+   117
+  ]
+ },
+ {
+  "id": 40,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1361,
+   258,
+   22,
+   104
+  ]
+ },
+ {
+  "id": 41,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1387,
+   273,
+   33,
+   89
+  ]
+ },
+ {
+  "id": 42,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1426,
+   254,
+   19,
+   108
+  ]
+ },
+ {
+  "id": 43,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1454,
+   236,
+   32,
+   126
+  ]
+ },
+ {
+  "id": 44,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1497,
+   242,
+   16,
+   120
+  ]
+ },
+ {
+  "id": 45,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1524,
+   262,
+   32,
+   100
+  ]
+ },
+ {
+  "id": 46,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1567,
+   291,
+   21,
+   71
+  ]
+ },
+ {
+  "id": 47,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1603,
+   295,
+   22,
+   67
+  ]
+ },
+ {
+  "id": 48,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1637,
+   247,
+   25,
+   115
+  ]
+ },
+ {
+  "id": 49,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1672,
+   269,
+   23,
+   93
+  ]
+ },
+ {
+  "id": 50,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1702,
+   259,
+   27,
+   103
+  ]
+ },
+ {
+  "id": 51,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1731,
+   257,
+   25,
+   105
+  ]
+ },
+ {
+  "id": 52,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1766,
+   303,
+   32,
+   59
+  ]
+ },
+ {
+  "id": 53,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1805,
+   276,
+   22,
+   86
+  ]
+ },
+ {
+  "id": 54,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1829,
+   267,
+   28,
+   95
+  ]
+ },
+ {
+  "id": 55,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1864,
+   243,
+   29,
+   119
+  ]
+ },
+ {
+  "id": 56,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   1906,
+   266,
+   25,
+   96
+  ]
+ },
+ {
+  "id": 57,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1945,
+   233,
+   26,
+   129
+  ]
+ },
+ {
+  "id": 58,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   1973,
+   239,
+   21,
+   123
+  ]
+ },
+ {
+  "id": 59,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   2003,
+   272,
+   31,
+   90
+  ]
+ },
+ {
+  "id": 60,
+  "code": "far_home",
+  "layer": "far",
+  "rect": [
+   2047,
+   293,
+   17,
+   69
+  ]
+ },
+ {
+  "id": 61,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   2069,
+   234,
+   27,
+   128
+  ]
+ },
+ {
+  "id": 62,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   2103,
+   259,
+   32,
+   103
+  ]
+ },
+ {
+  "id": 63,
+  "code": "far_office",
+  "layer": "far",
+  "rect": [
+   2147,
+   255,
+   25,
+   107
+  ]
+ },
+ {
+  "id": 64,
+  "code": "tencent",
+  "layer": "landmark",
+  "rect": [
+   574,
+   207,
+   50,
+   155
+  ]
+ },
+ {
+  "id": 65,
+  "code": "spring_bamboo",
+  "layer": "landmark",
+  "rect": [
+   759,
+   123,
+   42,
+   239
+  ]
+ },
+ {
+  "id": 66,
+  "code": "seg_plaza",
+  "layer": "landmark",
+  "rect": [
+   924,
+   153,
+   32,
+   209
+  ]
+ },
+ {
+  "id": 67,
+  "code": "ping_an",
+  "layer": "landmark",
+  "rect": [
+   1089,
+   50,
+   42,
+   312
+  ]
+ },
+ {
+  "id": 68,
+  "code": "stock_exchange",
+  "layer": "landmark",
+  "rect": [
+   1188,
+   249,
+   68,
+   113
+  ]
+ },
+ {
+  "id": 69,
+  "code": "kk100",
+  "layer": "landmark",
+  "rect": [
+   1322,
+   137,
+   36,
+   225
+  ]
+ },
+ {
+  "id": 70,
+  "code": "diwang",
+  "layer": "landmark",
+  "rect": [
+   1454,
+   133,
+   36,
+   229
+  ]
+ },
+ {
+  "id": 71,
+  "code": "near_home",
+  "layer": "near",
+  "rect": [
+   0,
+   294,
+   20,
+   68
+  ]
+ },
+ {
+  "id": 72,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   22,
+   327,
+   46,
+   35
+  ]
+ },
+ {
+  "id": 73,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   74,
+   255,
+   37,
+   107
+  ]
+ },
+ {
+  "id": 74,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   116,
+   278,
+   40,
+   84
+  ]
+ },
+ {
+  "id": 75,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   162,
+   258,
+   28,
+   104
+  ]
+ },
+ {
+  "id": 76,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   192,
+   327,
+   44,
+   35
+  ]
+ },
+ {
+  "id": 77,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   242,
+   291,
+   32,
+   71
+  ]
+ },
+ {
+  "id": 78,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   275,
+   336,
+   52,
+   26
+  ]
+ },
+ {
+  "id": 79,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   331,
+   272,
+   42,
+   90
+  ]
+ },
+ {
+  "id": 80,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   376,
+   324,
+   53,
+   38
+  ]
+ },
+ {
+  "id": 81,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   433,
+   325,
+   55,
+   37
+  ]
+ },
+ {
+  "id": 82,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   492,
+   294,
+   30,
+   68
+  ]
+ },
+ {
+  "id": 83,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   528,
+   327,
+   54,
+   35
+  ]
+ },
+ {
+  "id": 84,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   583,
+   333,
+   49,
+   29
+  ]
+ },
+ {
+  "id": 85,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   638,
+   334,
+   52,
+   28
+  ]
+ },
+ {
+  "id": 86,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   696,
+   271,
+   40,
+   91
+  ]
+ },
+ {
+  "id": 87,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   740,
+   329,
+   58,
+   33
+  ]
+ },
+ {
+  "id": 88,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   802,
+   337,
+   56,
+   25
+  ]
+ },
+ {
+  "id": 89,
+  "code": "near_home",
+  "layer": "near",
+  "rect": [
+   861,
+   291,
+   24,
+   71
+  ]
+ },
+ {
+  "id": 90,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   890,
+   334,
+   45,
+   28
+  ]
+ },
+ {
+  "id": 91,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   937,
+   325,
+   59,
+   37
+  ]
+ },
+ {
+  "id": 92,
+  "code": "near_home",
+  "layer": "near",
+  "rect": [
+   999,
+   267,
+   44,
+   95
+  ]
+ },
+ {
+  "id": 93,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1045,
+   324,
+   46,
+   38
+  ]
+ },
+ {
+  "id": 94,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1095,
+   334,
+   53,
+   28
+  ]
+ },
+ {
+  "id": 95,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1154,
+   335,
+   58,
+   27
+  ]
+ },
+ {
+  "id": 96,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1217,
+   332,
+   39,
+   30
+  ]
+ },
+ {
+  "id": 97,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1260,
+   333,
+   55,
+   29
+  ]
+ },
+ {
+  "id": 98,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1319,
+   329,
+   44,
+   33
+  ]
+ },
+ {
+  "id": 99,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1365,
+   328,
+   58,
+   34
+  ]
+ },
+ {
+  "id": 100,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1429,
+   330,
+   53,
+   32
+  ]
+ },
+ {
+  "id": 101,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1486,
+   328,
+   58,
+   34
+  ]
+ },
+ {
+  "id": 102,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1548,
+   327,
+   38,
+   35
+  ]
+ },
+ {
+  "id": 103,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1588,
+   332,
+   54,
+   30
+  ]
+ },
+ {
+  "id": 104,
+  "code": "near_home",
+  "layer": "near",
+  "rect": [
+   1646,
+   269,
+   22,
+   93
+  ]
+ },
+ {
+  "id": 105,
+  "code": "near_home",
+  "layer": "near",
+  "rect": [
+   1669,
+   289,
+   43,
+   73
+  ]
+ },
+ {
+  "id": 106,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   1715,
+   285,
+   23,
+   77
+  ]
+ },
+ {
+  "id": 107,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   1744,
+   280,
+   43,
+   82
+  ]
+ },
+ {
+  "id": 108,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   1789,
+   284,
+   23,
+   78
+  ]
+ },
+ {
+  "id": 109,
+  "code": "near_home",
+  "layer": "near",
+  "rect": [
+   1815,
+   275,
+   45,
+   87
+  ]
+ },
+ {
+  "id": 110,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   1865,
+   279,
+   41,
+   83
+  ]
+ },
+ {
+  "id": 111,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   1908,
+   286,
+   38,
+   76
+  ]
+ },
+ {
+  "id": 112,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   1951,
+   261,
+   32,
+   101
+  ]
+ },
+ {
+  "id": 113,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   1984,
+   327,
+   57,
+   35
+  ]
+ },
+ {
+  "id": 114,
+  "code": "near_home",
+  "layer": "near",
+  "rect": [
+   2042,
+   270,
+   26,
+   92
+  ]
+ },
+ {
+  "id": 115,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   2074,
+   325,
+   38,
+   37
+  ]
+ },
+ {
+  "id": 116,
+  "code": "walkup",
+  "layer": "near",
+  "rect": [
+   2114,
+   337,
+   42,
+   25
+  ]
+ },
+ {
+  "id": 117,
+  "code": "near_office",
+  "layer": "near",
+  "rect": [
+   2158,
+   287,
+   14,
+   75
+  ]
+ },
+ {
+  "id": 118,
+  "code": "civic_centre",
+  "layer": "landmark",
+  "rect": [
+   1000,
+   318,
+   230,
+   44
+  ]
+ }
+]
