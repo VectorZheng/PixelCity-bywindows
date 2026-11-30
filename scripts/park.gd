@@ -1180,8 +1180,9 @@ static func draw_park(canvas: Node2D, font: Font, seconds: float, lit: float, x0
 	if daytime_lawn:
 		_draw_kite_flier(canvas, x0, x1, seconds, leisure)
 		_draw_picnic_groups(canvas, seconds, x0, x1, leisure)
-		# Moved away to the wide west lawn (x=730) so frisbee players never block the Deng Xiaoping Memorial Plaza
-		_draw_frisbee_kids(canvas, 730.0, LAWN_BOTTOM - 1.0, seconds, leisure)
+		# Kept on the open east lawn (x=1910, feet on grass at LAWN_BOTTOM-16) where no
+		# shopfront, bench or monument stands in front of them.
+		_draw_frisbee_kids(canvas, 1858.0, LAWN_BOTTOM - 16.0, seconds, leisure)
 		if hour >= 9.0 and hour < 17.5:
 			_draw_sketcher(canvas, x0, x1, seconds, leisure)
 	if (hour >= 6.5 and hour < 9.0) or (hour >= 17.5 and hour < 21.5):
