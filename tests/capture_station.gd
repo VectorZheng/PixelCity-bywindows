@@ -9,7 +9,7 @@ func _run() -> void:
 	root.add_child(preview)
 	preview._http.cancel_request()
 	preview.set_process(false)
-	preview._panel.hide()
+	preview.set_chrome_visible(false)
 	preview.weather_override = 0
 	preview._sync_weather_effects()
 	preview.display_mode = "fit"

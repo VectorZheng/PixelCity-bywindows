@@ -55,56 +55,52 @@ func step(dt: float, entries: Array, raining: bool, wind_kmh: float = 10.0) -> v
 		if rect.end.x < -30.0 or rect.position.x > 2202.0:
 			continue
 
-		# 1. Tire dust / tailpipe puffs / wet rain spray
-		if smooth_speed > 5.5:
+		# 1. A little tire dust only while launching or under hard throttle; no dust at
+		# cruise (the street stays clean between the peaks).
+		var boost := clampf(accel / 20.0, 0.0, 1.5)
+		var launching := smooth_speed > 3.0 and smooth_speed < 20.0 and boost > 0.05
+		var flooring := boost > 0.45
+		if launching or flooring:
 			st.puff_cd = float(st.puff_cd) - safe_dt
-			var boost := clampf(accel / 20.0, 0.0, 1.5)
-			var base_interval := 0.085 if kind == "bus" else (0.13 if kind == "scooter" else 0.095)
-			if raining: base_interval *= 0.68
-			if boost > 0.22: base_interval *= 0.45
+			var base_interval := 0.20 if kind == "bus" else (0.26 if kind == "scooter" else 0.22)
+			if raining: base_interval *= 1.15
 			if float(st.puff_cd) <= 0.0:
-				st.puff_cd = base_interval * _rng.randf_range(0.75, 1.22)
+				st.puff_cd = base_interval * _rng.randf_range(0.85, 1.35)
 				var rear_wheel_x := rect.position.x + rect.size.x * (0.21 if dir > 0 else 0.79)
-				var front_wheel_x := rect.position.x + rect.size.x * (0.78 if dir > 0 else 0.22)
-				var tail_x := rect.position.x + (1.5 if dir > 0 else rect.size.x - 1.5)
 				var gy := rect.end.y - (0.8 if kind == "scooter" else 1.8)
-				var count := 2 if (boost > 0.28 or kind == "bus" or smooth_speed > 26.0) else 1
-				for i in range(count):
-					var pick := _rng.randf()
-					var sx := tail_x if (i == 1 or pick < 0.48) else (rear_wheel_x if pick < 0.86 else front_wheel_x)
-					sx -= float(dir) * _rng.randf_range(1.5, 5.5)
-					var sy := gy - _rng.randf_range(0.2, 2.8)
-					puffs.append({
-						"lane": lane,
-						"x": sx,
-						"y": sy,
-						"vx": -float(dir) * (smooth_speed * _rng.randf_range(0.20, 0.36) + _rng.randf_range(5.0, 12.0)) + env_wind * 0.25,
-						"vy": -_rng.randf_range(5.5, 12.5) if not raining else -_rng.randf_range(8.5, 16.0),
-						"size": _rng.randf_range(2.8, 4.5) * (1.28 if kind == "bus" else (0.80 if kind == "scooter" else 1.0)) * (1.0 + 0.30 * boost),
-						"age": 0.0,
-						"life": _rng.randf_range(0.46, 0.76) * (1.18 if boost > 0.3 else 1.0),
-						"rain": raining,
-						"tint": _rng.randf(),
-					})
+				var sx := rear_wheel_x - float(dir) * _rng.randf_range(1.0, 4.0)
+				var sy := gy - _rng.randf_range(0.2, 2.2)
+				puffs.append({
+					"lane": lane,
+					"x": sx,
+					"y": sy,
+					"vx": -float(dir) * (_rng.randf_range(3.0, 8.0)) + env_wind * 0.20,
+					"vy": -_rng.randf_range(4.0, 9.0) if not raining else -_rng.randf_range(6.0, 11.0),
+					"size": _rng.randf_range(2.2, 3.4) * (1.20 if kind == "bus" else (0.78 if kind == "scooter" else 1.0)),
+					"age": 0.0,
+					"life": _rng.randf_range(0.34, 0.54),
+					"rain": raining,
+					"tint": _rng.randf(),
+				})
 
-		# 2. Aerodynamic trailing wind streaks across normal & fast cruising speeds
-		if smooth_speed > 14.0:
+		# 2. Faint trailing slipstream: fast cars only, short and sparse.
+		if smooth_speed > 45.0:
 			st.streak_cd = float(st.streak_cd) - safe_dt
-			var wind_k := clampf((smooth_speed - 12.0) / 34.0, 0.18, 1.0)
+			var wind_k := clampf((smooth_speed - 45.0) / 30.0, 0.0, 1.0)
 			if float(st.streak_cd) <= 0.0:
-				st.streak_cd = lerpf(0.16, 0.055, wind_k) * _rng.randf_range(0.8, 1.2)
-				var wy := rect.position.y + rect.size.y * _rng.randf_range(0.10, 0.74)
-				var wx := rect.position.x + (rect.size.x * _rng.randf_range(0.05, 0.45) if dir > 0 else rect.size.x * _rng.randf_range(0.55, 0.95))
+				st.streak_cd = lerpf(0.34, 0.16, wind_k) * _rng.randf_range(0.9, 1.3)
+				var wy := rect.position.y + rect.size.y * _rng.randf_range(0.16, 0.62)
+				var wx := rect.position.x + (rect.size.x * _rng.randf_range(0.05, 0.34) if dir > 0 else rect.size.x * _rng.randf_range(0.66, 0.95))
 				streaks.append({
 					"lane": lane,
 					"x": wx,
 					"y": wy,
 					"dir": dir,
-					"vx": -float(dir) * (smooth_speed * 0.48 + 18.0),
-					"len": _rng.randf_range(13.0, 26.0) * (0.68 + 0.52 * wind_k),
+					"vx": -float(dir) * (smooth_speed * 0.40 + 12.0),
+					"len": _rng.randf_range(7.0, 14.0) * (0.60 + 0.40 * wind_k),
 					"age": 0.0,
-					"life": _rng.randf_range(0.26, 0.44),
-					"alpha": _rng.randf_range(0.34, 0.56) * wind_k,
+					"life": _rng.randf_range(0.20, 0.32),
+					"alpha": _rng.randf_range(0.10, 0.18) * wind_k,
 				})
 
 	# Prune departed vehicles
@@ -182,31 +178,6 @@ static func draw_body_polish_and_wind(canvas: Node2D, rect: Rect2, dir: int, kin
 			canvas.draw_circle(Vector2(tail_x, lamp_y), 2.6, Color(1.0, 0.18, 0.14, 0.34))
 			canvas.draw_rect(Rect2(tail_x - 1.0, lamp_y - 0.8, 2.0, 1.6), Color("ff3b30"))
 
-	# 4. Live aerodynamic nose/roof slipstream ribbon & dual wake wind lines at cruising speed!
-	var wind_k := clampf((speed - 13.0) / 32.0, 0.0, 1.0)
-	if wind_k > 0.04:
-		var f_sign := float(dir)
-		var front_x := rect.end.x if dir > 0 else rect.position.x
-		var rear_x := rect.position.x if dir > 0 else rect.end.x
-		# Curved airflow skimming up from nose over windshield & roof
-		var p0 := Vector2(front_x + f_sign * 1.5, rect.position.y + rect.size.y * 0.56)
-		var p1 := Vector2(front_x - f_sign * rect.size.x * 0.22, rect.position.y + rect.size.y * 0.14)
-		var p2 := Vector2(front_x - f_sign * rect.size.x * 0.62, rect.position.y - 1.6)
-		if minf(p0.x, p2.x) >= 0.0 and maxf(p0.x, p2.x) <= bounds_x:
-			canvas.draw_line(p0, p1, Color(0.94, 0.99, 1.0, 0.48 * wind_k), 1.15)
-			canvas.draw_line(p1, p2, Color(0.90, 0.97, 1.0, 0.34 * wind_k), 1.0)
-		# Dual fluttering wake speed lines off the rear roof spoiler & beltline
-		var flutter := sin(rect.position.x * 0.24) * 4.5
-		var wake_len := (13.0 + flutter) * (0.55 + 0.55 * wind_k)
-		var wy_top := rect.position.y + rect.size.y * 0.22
-		var wy_mid := rect.position.y + rect.size.y * 0.50
-		var wx0 := rear_x + f_sign * 1.5
-		var wx1 := rear_x - f_sign * wake_len
-		var wx2 := rear_x - f_sign * (wake_len * 0.68)
-		if minf(wx0, wx1) >= 0.0 and maxf(wx0, wx1) <= bounds_x:
-			canvas.draw_line(Vector2(wx0, wy_top), Vector2(wx1, wy_top), Color(0.95, 0.99, 1.0, 0.48 * wind_k), 1.05)
-			canvas.draw_line(Vector2(wx0, wy_mid), Vector2(wx2, wy_mid), Color(0.92, 0.98, 1.0, 0.34 * wind_k), 0.95)
-
 func draw_lane_fx(canvas: Node2D, lane: int, bounds_x: float) -> void:
 	# 3-tone pixel-art billowing dust puffs / wet rain spray mist
 	for p in puffs:
@@ -237,5 +208,5 @@ func draw_lane_fx(canvas: Node2D, lane: int, bounds_x: float) -> void:
 		if maxf(x0, x1) < 0.0 or minf(x0, x1) > bounds_x: continue
 		var y := roundf(float(s.y))
 		var xm := lerpf(x0, x1, 0.38)
-		canvas.draw_line(Vector2(x0, y), Vector2(xm, y), Color(0.97, 0.99, 1.0, minf(1.0, a * 1.25)), 1.15)
-		canvas.draw_line(Vector2(xm, y), Vector2(x1, y), Color(0.88, 0.96, 1.0, a * 0.68), 0.95)
+		canvas.draw_line(Vector2(x0, y), Vector2(xm, y), Color(0.97, 0.99, 1.0, minf(1.0, a * 0.75)), 0.85)
+		canvas.draw_line(Vector2(xm, y), Vector2(x1, y), Color(0.88, 0.96, 1.0, a * 0.40), 0.7)

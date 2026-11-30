@@ -1,5 +1,57 @@
-# 对话进展 · 深圳像素城市：第十轮（遮挡根治 + 3D 树木/车辆动效/球场铁丝网/表情精绘/鼠标跟人）与第九轮全部完成，待 `./Preview.command` 验收
-更新时间：2026-11-29 · 分支：`feat/round8-complete`（HEAD `c33fb98`，第八～十轮全部改动未 commit，等待用户验收后提交）
+# 对话进展 · 深圳像素城市：第十一轮（9 项打磨：车辆逻辑/雨天清场/烧烤遮挡/站台座椅/上下车动画/车型扩充/路口下人/选项过渡/参赛博客）完成，待 `./Preview.command` 验收
+## 第十一轮完成摘要（用户 9 条需求全部落地；8 项无头测试 + round9 + 过渡动画数值断言全 PASSED，未 commit）
+
+1. **车辆气流动画收敛 + 车流逻辑（`scripts/vehicle_fx.gd`、`scripts/traffic.gd`）**：
+   - 删除车头掠过挡风玻璃/车顶的破风弧线与尾部双疾风线（用户嫌"过火"），保留车顶高光、车窗流动反光、LED 日行灯/刹车灯、3D 旋转车轮；尾流丝线阈值 14→45 px/s、间隔稀疏 2–5×、长度/亮度剩 25–35%，烟尘只在起步/急加速出现。
+   - 跟车改为安全时距 `gap = MIN_GAP + speed×HEADWAY`（轿车 10+0.85s、电动车 6+0.6s），加减速限幅 26/80 px/s²、每车道硬防穿模（2px）、变道 `pass` 指数插值，起停不再一顿一顿。
+2. **雨天公园清场 + 打伞动作（`scripts/park.gd`、`scripts/actor_poses.gd`）**：
+   - `draw_park(..., rain_amount := 0.0)` 新增第 9 参；`leisure = 1 - smoothstep(0.18, 0.62, rain)` 用同一条权重淡出篮球球员+弹跳球、帐篷/地钉/绳子/营地灯、三组野餐（餐布/食物/篮子/柯基）、飞盘小孩、长椅读书人、栏杆倚靠者、钓鱼/喂鱼人；铁网、篮架、球场标线、长椅、木牌、售货机、树花栏杆湖面保留，遛狗路人改为撑小伞继续走。
+   - 回归证明：同进程渲染 HEAD 旧 `park.gd` 与新版本，晴天/夜间(lit=1)/雪天(snow=1) **0 像素差异**；只有雨天差异落在淡出对象区域。
+   - 打伞：`ActorPoses.draw_umbrella()` 保留原伞面/伞骨/弯柄画法，新增 shoulder→elbow→hand 抬手扶伞手臂（轻微风摆），雨伞带 id 相位差。
+3. **烧烤摊遮挡层级（`scripts/city.gd`）**：`bbq.draw(...)` 从 `_draw_promenade_people()` 之后移入其内部（Y 排序行人之前），进场三轮车不再盖住步道行人（用户看到的"碾头"）；`StreetDetails.draw_far_curb_planters` 仍在行人之后。
+4. **近侧公交站台座椅朝向（`tools/gen_shelter_back.py` → `assets/shenzhen-shelter-back.png`）**：地铁口这一侧的站台背后就是公交车道，长椅必须背面朝观察者（`_faces_road()` 早已把 x∈[1000,1170] 的坐者画成背面）。新增背面视角长椅贴图（亮顶轨 + 阴影板带 + 金属横撑 + 保留腿/端框/分隔），仅 `_draw_bus_shelter()` 使用；远侧站台马路在下方，继续用正面视图。
+5. **上下车动画（`scripts/crowd.gd`、`scripts/residents.gd`、`scripts/actor_poses.gd`）**：
+   - 车门 x 由 `city.gd` 每帧按真实车位置写入 `crowd.bus_door_near_x/far_x`，人物 `move_toward` 平滑跟门；`wait_bus/wait_metro` 用每人随机 `board_delay`(0.3–1.4s) 错峰起步，不再整群同时冲门；上车改三阶段：正常步速 8–12 px/s 走到门（仅剩 25px 内且开门时间紧迫才 1.3×）→ 停 0.2s → 0.9s 抬脚上车。
+   - 没有赶上：新增 `missed_bus` / `missed_metro` 状态（`mood="missed"`、`mood_t` 循环相位、停留 2.5–4s，65% 回队/35% 走开），`ActorPoses.draw_missed_mood()` 叠画低头垂肩、挠后脑、叉腰、叹气白烟和原地踱步尘土；信息卡文案「车门刚刚关上，在原地等下一班 3 路」/「在站台上等下一趟」。
+   - 下车：抬脚动画反向 1.1s → 站定 0.3s → 正常步速走开（不再滑行）；居民 boarding 16→12 px/s、alighting 先站 0.3s。
+   - 修「爬屏」：新增 `CROSSING_DEPTH_Y = 536`，脚底过线后的上下车人物改到路面层之前绘制，被公交车/站台信息屏自然遮挡；抬升幅度从 37px 收到 3px + 缩小 + 淡出，信息屏不再被人像压住。
+6. **私家车车型扩充（新增 `scripts/vehicle_art.gd`、`tools/gen_fleet.py`、`assets/vehicles/fleet/*.png` 26 张）**：7 种（sedan 奔驰 C 级 / sedan_compact 朗逸 / sport 小米 SU7 / suv 小米 YU7 / mpv 别克 GL8 风 / mini 五菱 MINI 风 / taxi 比亚迪出租），一型多色（4 台真实源图重上色 + 2 台手绘 + 出租车），纯静态目录（len/height/y/wheels/wheel_y/wheel_r/source/colours/paints/speed_range/top_kmh/taxi），`paint_texture()` 缓存命中 0.33µs 且返回同实例；`city.gd` 绘制改为数据驱动（轮心/轮径/车道 y/taxi 顶灯全部查表）。
+   - 踩坑记录：`Art.smooth()` 不能直接包 `CanvasTexture`（会 `Can't self-assign a CanvasTexture` 并让 diffuse 变 null），`city.gd:_raw_texture()` 先取 `.diffuse_texture` 再交给 `Art` 管线性采样与缓存。
+7. **私家车路口下人 + 车速差（`scripts/city.gd`、`scripts/traffic.gd`）**：
+   - 近车道新增斑马线（两条横带 + 停止线，x=830..867）与一辆 70s 周期的黄色 SU7：从右侧驶入 → 停在 x=872 → 车门缺口打开 → 乘客下车（17.95–19.6s 落地回弹）→ 沿近侧人行道 19px/s 向左走远 → 汽车驶离；停车期间写入 `_traffic_obstacles()`，后车自动绕行。相位取 `DROPOFF_PHASE=22.4` 让下车落在近侧公交停靠窗口内，避免被公交"穿模"。
+   - 车速差：`vehicle_art.speed_range` 直接驱动 `cruise`（sport 72–92、suv 62–74、taxi 64–74、sedan 60–72、compact 58–68、mpv 52–62、mini 46–56 scene px/s），同屏一眼能看出快慢。
+8. **去掉"拉伸" + 选项切换动画（`scripts/city.gd`、`scripts/desktop-host.ps1`、`tests/smoke.gd`）**：
+   - `DISPLAY_MODES` 删 `stretch`（面板、`_display_rect` 分支、`_station_shift` 判断、`_mode_index` 兜底同步），Windows 壁纸菜单换成 panorama，smoke 断言改为"stretch 不再是显示模式"。
+   - 显示模式切换：`_display_rect_animated()` 用 0.5s smoothstep 在旧/新模式的画面矩形之间插值，站厅切面 `_current_station_shift()` 从动画矩形反算 → 相机平移而不是瞬移。
+   - 时间选项：`_start_clock_anim()` 取最短扫掠方向、0.9s 内把墙钟扫到目标（`_demo_seconds()` 供 `now_dict/clock_seconds` 使用），并删掉原来 `animation_time = 0.0` 的瞬移根源。
+   - 像素网格：`_sync_pixel_grid()` 改为 cell lerp + alpha crossfade（`_grid_ready` 首帧直取避免启动闪一下）。
+   - 人物画风切换：`_people_fade` 让行人 0.2s 淡入新画风；天气选项本来就有 2.5s `_blend_weather` 平滑。
+9. **参赛博客（`docs/qoder-blog.md`，136 行）**：按用户月报 docx 的写作风格（句长压到 40 字上下、零感叹号/破折号、只写动作链与专名、段末不升华、结尾自我批评）写 2026 Qoder 高校创造力大赛作品帖，标题带赛事名，8 个小节 + 11 处【截图 N：…】占位 + 投稿检查清单；文末 HTML 注释列明待补：姓名/学校/专业、Qoder Sites 两个公开链接、11 张截图、分享链接。
+
+### 第十一轮验证记录
+- 无头测试：`smoke` / `residents` / `station_logic` / `citizen_simulation` / `profiles` / `schedule` / `world` / `weather_preview` 全 PASSED，`tests/round9.gd` → `ROUND9_TEST_PASSED`。
+- 过渡动画数值断言：`.tools/check_transition.gd` → `TRANSITION_CHECK_PASSED`（fill→panorama 宽度 2580→2531→2415→2277→2161→2113；站厅切面 330→403；时钟 12:30→21:00 中间值 18:47；像素网格 alpha 0.08→0.43；cast `_people_fade` 0.25→1.0）。
+- 截图（1:1，2172×724，`.tools/shots/final/`）：`12_5_0_30_0`（正午晴）、`12_5_63_30_0`（正午雨）、`17_6_0_30_0`（日落）、`21_0_0_30_0`（夜间烧烤出摊）、`8_0_0_40_0`（早高峰）；`panorama` 2880×1692 在 `.tools/shots/final_pano/`。专项：`.tools/shots_veh/`（7 型双车道）、`.tools/shots_veh2/`（真实车流）、`.tools/veh_inspect/vfx_before_bus.png` vs `vfx_after_bus.png`（特效前后）、`.tools/shots_park_final/`（晴/雨/雪/夜雨公园）、`.tools/shots_crowd/`（上下车、沮丧、伞臂）、`.tools/shots/drop/`（路口下人逐帧）、`.tools/shots/board3/`（上车不再爬屏）。
+- 改动文件（未 commit）：`scripts/city.gd`、`crowd.gd`、`park.gd`、`residents.gd`、`traffic.gd`、`vehicle_fx.gd`、`vehicle_art.gd`(新)、`actor_poses.gd`(新)、`art.gd`(上一轮)、`tests/smoke.gd`、`scripts/desktop-host.ps1`、`tools/gen_shelter_back.py`(新)、`tools/gen_fleet.py`(新)、`assets/shenzhen-shelter-back.png`(新)、`assets/vehicles/fleet/*.png`(新 26 张)、`docs/qoder-blog.md`(新)。
+- 已知观感（未改，供用户定夺）：远车道车辆下半身一直被中央护栏遮挡（既有绘制顺序）；mpv/mini 为手绘，风格比真实源图车型略平；sedan/compact 玻璃保留少量暖色反射。
+### 第十一轮补充（用户验收反馈后新增，未 commit）
+
+- **悬停崩溃修复（`scripts/city.gd`）**：下客那辆脚本化 SUV 的 hit box 原本是 `{"kind": "traffic", "id": "dropoff_car"}`（字符串 id），与车流整数 id 撞进 `_entity_box()` / `_is_hovered()` / `_describe()` 的 `==` 比较 → 用户看到的 `Invalid operands 'int' and 'String'` 每帧刷屏、下客窗口尤其明显（像是闪退）。现在三处 id 一律先 `str()` 再比，下客车单独拆成 `"dropoff"` kind 并补了卡片文案。回归脚本 `.tools/check_hover.gd`：热身 + 遍历全部 hit box + 逐个设为 hovered 连续重绘 + 复现下客窗口（`clock=12.5, animation_time=66`）→ `HOVER_CHECK_PASSED`，无任何 SCRIPT ERROR。
+- **对侧绿色 YU7 不再"停路中间"（`scripts/city.gd`）**：在远车道 x=1288..1404 画出与公交港湾同款琥珀虚线的「临停」泊位（+ 端点刻度 + 5px 图例字），接人时车身按 2px 内收贴边、双闪闪烁；停车时长 8s→5s（25–30s 相位），60s 周期内其余时间正常巡航。悬停卡片：「私家车 · 小米 YU7 / 停在路边的临时上下客位，双闪」。
+- **遛狗的人可悬停（`scripts/park.gd`、`scripts/city.gd`）**：`park.gd` 新增 `dog_walker_visible(hour)` / `dog_walker_anchor(seconds)`（走位公式与绘制同源），`city.gd` 在 `Park.draw_park()` 之后按同一锚点追加 `dog_walker` hit box，卡片：「遛狗的邻居 / 沿着海边步道来回走 / 狗：柴犬，叫豆豆」。
+- **「地铁立即进站」按钮（`scripts/transit.gd`、`scripts/city.gd`）**：设置面板新增按钮；`Transit.request_metro_call()` 以 3.4s 进站 + 9s 停站（站台门同步开、乘客可上下）+ 3.6s 出站重放一遍地铁循环，结束后把循环锚定在发车相位（`_metro_shift`）继续走，不闪回；`metro_arrival_now()` 在有 shift 时改按可见相位推算，屏幕倒计时与列车一致。验证脚本 `.tools/check_metro_call.gd` → `METRO_CHECK_PASSED`（进站到站台 x=750、车门开启、`passenger_crossing_allowed` 成立、二次呼叫同样有效）。
+- 复核：8 项无头测试 + `tests/round9.gd` 全 PASSED；1:1 截图 `.tools/shots/v3/`（临停泊位）、`.tools/shots/metro/dwell.png`（呼叫进站停靠）、`.tools/shots/ui/settings_panel.png`（面板新按钮）。
+- **下客车 / 接客车不再被车流穿过（`scripts/traffic.gd`、`scripts/city.gd`）**：车流原本对脚本车只做 10px 的 `pass` 侧移、完全不刹车，所以下客那辆 SUV 停着时后车会直接从车身里穿过去。现在 obstacle 增加 `block` / `speed` 两个字段：`traffic.step()` 把 `block` 障碍当作前车参与跟车（`_obstacle_gap()`，带真实车速），安全网对 `block` 障碍做 bumper 顶回（`SAFE_BUMPER_GAP=2`），且不再对它做 swing；反过来脚本车也要让车流——`city.gd` 新增 `_keep_behind_traffic()`，下客车与接客车按 dir 感知保持 12px 车距（下客车仅在 `t < DROPOFF_DEPART_END` 且 `car_x > -220` 时夹紧，避免停在屏外 -300 的幽灵车被左侧车流拉回画面重新变成障碍）。验证脚本 `.tools/check_lane_block.gd`：12.5 / 8.0 / 18.3 / 21.0 四个时钟各扫 70s（0.05s 步长，1400 步），下客车 `worst_overlap=0.00`、接客车 `worst_dx=0.00`，`LANE_BLOCK_PASS`；修复前 8:00 下客车 worst_overlap 24.30（121/1400 步），接客车 worst_dx 88（1128/1400 步）。截图 `.tools/shots/block2/dropoff_queue.png`、`pickup_queue.png`（跟随逻辑把后车稳定停在 12px 车距，不重叠）。同步把 `tests/smoke.gd` 的接客车停车窗口断言从 25–33s 改成 25–30s。
+
+- **斑马线删除（`scripts/city.gd`）**：用户嫌路口那两条白竖条在夜间像"白栅栏"，`_draw_road_edges()` 里的 `_draw_crosswalk(width)` 调用与整个函数、四个 `CROSSWALK_*` 常量一并删除；下客桥段（停在 x=872）保持不变，只是路面回到干净沥青。
+- **悬停信息开关（`scripts/city.gd`）**：新增 `var hover_info := true`，设置面板「鼠标悬停信息：开启 / 关闭（壁纸模式）」，持久化到 `display/hover_info`；关掉后 `_update_hover()` 直接清空 hover/pinned/follow 并隐藏卡片，左键也不再固定卡片 —— 当壁纸时不会再有误触弹出的信息卡。
+- **设置面板重排（`scripts/city.gd:_build_panel`）**：面板宽 256→302，分「画面 / 场景 / 演示」三组带小标题与分隔线，人物与像素网格并排成两列，地铁线路/站点/天气/时间各占整行，「地铁立即进站」做成琥珀描边整行按钮，底部 F1/F11/Esc 更淡。
+- **场景构图：右半段街道家具（新增 `scripts/street_furniture.gd`）**：原来 x 1400–2172 的近人行道只剩一个花坛，画面左重右空。现在近人行道补上 7 辆共享单车停放排（美团黄/青桔青/哈啰蓝，带车筐、脚撑与闪烁锁灯）、背面视角长椅（沿用 `shenzhen-shelter-back.png` 的背面长椅）、金属垃圾桶、24 小时便利店亭（红白条纹雨棚 + 深绿招牌「便利店 / 24H」+ 三层货架彩色商品 + 玻璃门 + 门口汽水箱，夜间加暖光并在地面投出光斑）；远侧海边步道补两张正面视角长椅、垃圾桶与红色自动售货机（夜间冷白辉光）。四处可悬停：共享单车停放区、便利店、自动售货机、海边长椅。
+- **测试健壮性（`tests/round9.gd`）**：round9 的"悬停建筑卡片"断言失败，根因是用户本地预览把 `hover_info` 关掉并写进了 `user://preview-display.cfg`（`mode="sky" ... hover_info=false`），测试继承了用户偏好。测试里显式 `preview.hover_info = true` 后再验证，不改用户配置。
+- 复核：8 项无头测试 + `tests/round9.gd` 全 PASSED；`.tools/check_hover.gd` → `HOVER_CHECK_PASSED`（36 个 hit box 全遍历，含新增 4 类）；`.tools/probe_draw.gd` → 全场景绘制 `avg_us=2554.6` / `worst_us=3266.0`（2172×724，预算内）；截图 `.tools/shots/v5/`（晴/雨/夜 1:1）、`.tools/shots/v5pano/`（panorama 壁纸视角）、`.tools/shots/ui2/panel.png`（重排后的面板）。
+
+- **共享单车 / 便利店改成 3× 手工像素图（新增 `tools/gen_street_props.py`、`assets/street/`）**：上一版家具是实时图元画的，1:1 下像线框玩具（轮子像齿轮、货架像彩色地砖）。改成和车队同一套做法：Python 以 3 倍像素密度作画再降采样，`Art.smooth` 绘制时保留细节。`assets/street/shared-bikes.png`（234×66，三格：美团黄 / 哈啰白+青 / 青桔蓝，每辆 26×22 场景像素；含双层轮胎+辐条+胎纹、7 根车架管+描边、链轮曲柄脚踏、坐垫、车把把套车铃、前车筐+品牌贴片、前后挡泥板、后货架智能锁、脚撑、接地阴影）与 `assets/street/kiosk.png`（240×180 = 80×60 场景像素；含屋顶女儿墙与空调外机、深绿招牌「便利店 / 冷饮·热食 / 24H」、红白条纹雨棚、橱窗冰箱+三层货架+悬挂小食+关东煮锅蒸汽、推拉门「营业中」+把手+门垫、立柱海报与回收箱、地面汽水箱与小黑板、窗下墙贴「关东煮 8元」、地面暖光斑）。场景里换成贴图绘制：一排 7 辆按 `i % 3` 轮换款式，脚边一条白色停车区画线 + 两端 L 形端帽，锁灯按 `sin(seconds*1.7+i*1.9)` 呼吸；便利店夜间窗光与地面光斑随 `amount` 亮起。CJK 招牌字用 STHeiti 系字体 7.8px 带描边（5–7px 直接画会糊成色斑）。
+更新时间：2026-11-29 · 分支：`feat/round8-complete`（HEAD `855cd72`，第八～十一轮全部改动未 commit，等待用户 `./Preview.command` 验收后提交）
 运行环境：macOS · Godot 路径 `$HOME/Applications/Godot.app/Contents/MacOS/Godot` · 预览启动 `./Preview.command`
 
 ## 第十轮完成摘要（8 项核心视觉与交互升级全部落地，全量 9 项无头测试零报错 PASSED）

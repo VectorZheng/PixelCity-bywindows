@@ -14,11 +14,49 @@ static var clock := 0.0
 static func _bus_offset(vehicle: String) -> float:
 	return 32.0 if vehicle == "near_bus" else 8.0
 
+# ---- On-demand metro arrival -----------------------------------------------
+# The settings panel can call the next train in. The arrival, dwell and departure
+# of the metro loop are replayed at demo speed, then the loop is re-anchored to
+# the phase the train finished on so nothing snaps back afterwards.
+const CALL_ARRIVE_SECONDS := 3.4
+const CALL_DWELL_SECONDS := 9.0
+const CALL_LEAVE_SECONDS := 3.6
+static var _metro_call_t := -1.0
+static var _metro_shift := 0.0
+static var _metro_raw := 0.0
+
+static func request_metro_call() -> void:
+	_metro_call_t = 0.0
+
+static func metro_call_active() -> bool:
+	return _metro_call_t >= 0.0
+
+static func advance_metro_call(delta: float) -> void:
+	if _metro_call_t < 0.0: return
+	_metro_call_t += delta
+	if _metro_call_t < CALL_ARRIVE_SECONDS + CALL_DWELL_SECONDS + CALL_LEAVE_SECONDS: return
+	# The called train finishes at phase 61 (off-screen) — re-anchor the loop there.
+	_metro_shift = fposmod(61.0 - _metro_raw, 100.0)
+	_metro_call_t = -1.0
+
+static func _call_phase() -> float:
+	var t := _metro_call_t
+	if t < CALL_ARRIVE_SECONDS: return 19.0 * clampf(t / CALL_ARRIVE_SECONDS, 0.0, 1.0)
+	var dwell_end := CALL_ARRIVE_SECONDS + CALL_DWELL_SECONDS
+	if t < dwell_end:
+		return lerpf(19.0, 40.0, clampf((t - CALL_ARRIVE_SECONDS) / CALL_DWELL_SECONDS, 0.0, 1.0))
+	return lerpf(40.0, 61.0, clampf((t - dwell_end) / CALL_LEAVE_SECONDS, 0.0, 1.0))
+
 # Visible-cycle phase: 0..70 for buses (69.99 = off-screen), 0..100 for the metro.
 static func phase(vehicle: String, seconds: float) -> float:
-	if scheduled: return Schedule.phase(vehicle, clock)
-	if vehicle == "metro": return fposmod(seconds, 100.0)
-	return fposmod(seconds + _bus_offset(vehicle), 70.0)
+	var raw: float
+	if scheduled: raw = Schedule.phase(vehicle, clock)
+	elif vehicle == "metro": raw = fposmod(seconds, 100.0)
+	else: raw = fposmod(seconds + _bus_offset(vehicle), 70.0)
+	if vehicle != "metro": return raw
+	_metro_raw = raw
+	if _metro_call_t >= 0.0: return _call_phase()
+	return fposmod(raw + _metro_shift, 100.0)
 
 static func bus_doors_for(vehicle: String, seconds: float) -> float:
 	return bus_doors(phase(vehicle, seconds))
@@ -34,10 +72,18 @@ static func train_x_now(seconds: float, scene_width: float) -> float:
 	return train_position(phase("metro", seconds), scene_width)
 
 static func metro_arrival_now(seconds: float) -> int:
-	if scheduled: return ceili(Schedule.seconds_to_arrival("metro", clock))
-	var cycle := fposmod(seconds, 100.0)
-	if cycle >= 19.0 and cycle < 42.0: return 0
-	return ceili(fposmod(19.0 - cycle, 100.0))
+	if _metro_call_t >= 0.0: return 0
+	if _metro_shift == 0.0:
+		if scheduled: return ceili(Schedule.seconds_to_arrival("metro", clock))
+		var cycle := fposmod(seconds, 100.0)
+		if cycle >= 19.0 and cycle < 42.0: return 0
+		return ceili(fposmod(19.0 - cycle, 100.0))
+	# After an on-demand call the loop is re-anchored, so read the countdown off
+	# the phase actually driving the train on screen.
+	var p := phase("metro", seconds)
+	if p >= 19.0 and p < 42.0: return 0
+	if p < 19.0: return ceili(19.0 - p)
+	return ceili(19.0 + (100.0 - p))
 
 static func in_service_now(vehicle: String) -> bool:
 	if scheduled: return Schedule.in_service(vehicle, clock)

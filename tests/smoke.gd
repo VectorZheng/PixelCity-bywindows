@@ -50,8 +50,11 @@ func _initialize() -> void:
 	var shifted: PackedVector2Array = city._entrance_outline(false, 400.0)
 	assert(not Geometry2D.is_point_in_polygon(Vector2(820, 500), shifted))
 	assert(Geometry2D.is_point_in_polygon(Vector2(700, 520), shifted))
-	var stretch: Rect2 = city._display_rect(view, image_size, "stretch")
-	assert(stretch.position == Vector2.ZERO and stretch.size == view)
+	# The stretched fill mode was removed from the settings panel; an unknown
+	# mode must fall back to the regular fill crop instead of distorting.
+	assert(not city.DISPLAY_MODES.has("stretch"))
+	var fallback: Rect2 = city._display_rect(view, image_size, "stretch")
+	assert(fallback == city._display_rect(view, image_size, "fill"))
 	assert(city._train_x(0.0, image_size.x) < 0.0)
 	assert(is_equal_approx(city._train_x(19.0, image_size.x), 750.0))
 	assert(is_equal_approx(city._train_x(30.0, image_size.x), 750.0))
@@ -77,7 +80,8 @@ func _initialize() -> void:
 	var later_speed: float = city._car_x(21.0, image_size.x, false) - city._car_x(20.0, image_size.x, false)
 	assert(absf(early_speed - later_speed) > 5.0)
 	assert(is_equal_approx(city._car_x(25.0, image_size.x, false), 1300.0))
-	assert(is_equal_approx(city._car_x(32.0, image_size.x, false), 1300.0))
+	assert(is_equal_approx(city._car_x(29.0, image_size.x, false), 1300.0))
+	assert(city._car_x(31.0, image_size.x, false) > 1300.0)
 	assert(city._car_x(36.0, image_size.x, false) > 1300.0)
 	var transit = load("res://scripts/transit.gd")
 	var centers: Array[float] = transit.platform_door_centers()

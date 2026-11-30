@@ -20,11 +20,18 @@ static func smooth(texture: Texture2D, mipmaps := true) -> Texture2D:
 	return wrapped
 
 static func flipped(texture: Texture2D) -> Texture2D:
+	# Cache by the SOURCE texture: caching by the temporary ImageTexture's
+	# instance id (via smooth()) leaked one new texture per draw call and
+	# exhausted Godot's RID limit during long park scenes.
+	var key := "flip%d" % texture.get_instance_id()
+	if _cache.has(key): return _cache[key]
 	var image := texture.get_image()
 	if image.is_compressed(): image.decompress()
 	image.flip_x()
 	image.generate_mipmaps()
-	return smooth(ImageTexture.create_from_image(image))
+	var result := smooth(ImageTexture.create_from_image(image))
+	_cache[key] = result
+	return result
 
 # Soft radial falloff used for lamps, the sun and other light sources. One
 # texture replaces stacked flat circles, which produced visible rings.

@@ -40,6 +40,12 @@ uniform float lightning = 0.0;
 uniform float bolt_x = -999.0;
 uniform float bolt_end = 300.0;
 uniform float bolt_seed = 0.0;
+// Sky Clock (25x7 pixel dot-matrix embedded behind skyline towers).
+uniform float clock_on = 0.0;
+uniform vec2 clock_anchor = vec2(700.0, 74.0);
+uniform float clock_pitch = 28.0;
+uniform ivec4 clock_rows_a = ivec4(0);
+uniform ivec4 clock_rows_b = ivec4(0);
 
 varying vec2 screen_pos;
 
@@ -106,11 +112,13 @@ float cloud_thr() {
 float cloud_tone(vec2 c2) {
 	float span = max(horizon_y - view_top, 60.0);
 	float h = clamp((horizon_y - c2.y) / span, 0.0, 1.0);
-	vec2 q = vec2(c2.x * 0.0042 + time * wind * 0.00028, c2.y * 0.016);
-	float n = fbm(q + vec2(0.0, 3.7));
+	// Clear, perceptible drifting speed for living background clouds across the skyline
+	float cloud_drift = mod(time * (wind * 0.42 + 2.2), 4344.0);
+	vec2 q = vec2((c2.x + cloud_drift) * 0.0042, c2.y * 0.016);
+	float n = fbm(q + vec2(0.0, 3.7 + sin(time * 0.05) * 0.03));
 	float body = n - cloud_thr() + 0.06 * smoothstep(0.1, 0.5, h);
 	if (body < -0.012) return -1.0;
-	float above = fbm(q + vec2(0.0, 3.7) - vec2(0.0, 0.05));
+	float above = fbm(q + vec2(0.0, 3.7 + sin(time * 0.05) * 0.03) - vec2(0.0, 0.05));
 	return floor(clamp((above - n) * 9.0 + 0.55 + body * 2.0, 0.0, 1.0) * 2.0 + 0.5) / 2.0;
 }
 
@@ -198,7 +206,42 @@ vec3 cloud_at(vec2 cell, vec3 col, float h) {
 	return mix(col, cloud, 0.92);
 }
 
-vec3 sky_at(vec2 p) {
+// Low cloud deck in rain and fog: a ragged base drifting with the wind that
+// swallows the tops of the tallest towers. 0 clear .. 1 inside the cloud.
+float deck_at(vec2 cell) {
+	float amount = clamp(max(rain * 0.8 + overcast * 0.2, fog), 0.0, 1.0);
+	if (amount < 0.01) return 0.0;
+	float base = mix(150.0, 215.0, max(fog, rain * 0.75));
+	float ragged = 26.0 * fbm(vec2(cell.x * 0.006 + time * wind * 0.0004, 7.3)) - 13.0;
+	float inside = smoothstep(base + ragged + 10.0, base + ragged - 8.0, cell.y);
+	return stepped(inside, 4.0, cell) * amount;
+}
+
+bool clock_cell_lit(int col, int row) {
+	if (col < 0 || col >= 25 || row < 0 || row >= 7) return false;
+	int bits = 0;
+	if (row == 0) bits = clock_rows_a.x;
+	else if (row == 1) bits = clock_rows_a.y;
+	else if (row == 2) bits = clock_rows_a.z;
+	else if (row == 3) bits = clock_rows_a.w;
+	else if (row == 4) bits = clock_rows_b.x;
+	else if (row == 5) bits = clock_rows_b.y;
+	else bits = clock_rows_b.z;
+	return (bits & (1 << col)) != 0;
+}
+
+bool clock_pixel_lit(vec2 cell) {
+	vec2 rel = cell - clock_anchor;
+	if (rel.x < 0.0 || rel.y < 0.0 || rel.x >= 25.0 * clock_pitch || rel.y >= 7.0 * clock_pitch) return false;
+	int col = int(floor(rel.x / clock_pitch));
+	int row = int(floor(rel.y / clock_pitch));
+	float gap = clock_pitch >= 20.0 ? 2.0 : 1.0;
+	vec2 local = rel - vec2(float(col), float(row)) * clock_pitch;
+	if (local.x >= clock_pitch - gap || local.y >= clock_pitch - gap) return false;
+	return clock_cell_lit(col, row);
+}
+
+vec3 sky_at_ex(vec2 p, bool with_clock) {
 	vec2 cell = floor(p);
 	float span = max(horizon_y - view_top, 60.0);
 	float h = clamp((horizon_y - cell.y) / span, 0.0, 1.0);
@@ -206,6 +249,8 @@ vec3 sky_at(vec2 p) {
 	// Sun: stepped glow rings around a hard pixel disc.
 	float d = distance(cell + 0.5, sun_pos);
 	float glow = exp(-d / 200.0) * 0.28 + exp(-d / 38.0) * 0.32;
+	// Fade out weak glow edges cleanly to prevent isolated Bayer dither specks in open sky.
+	glow *= smoothstep(0.04, 0.10, glow);
 	col += sun_color * stepped(glow, 10.0, cell) * sun_visible;
 	if (d < 9.5) col = mix(col, vec3(1.0, 0.97, 0.86), sun_visible);
 	else if (d < 11.0) col = mix(col, sun_color, 0.6 * sun_visible);
@@ -234,11 +279,68 @@ vec3 sky_at(vec2 p) {
 		col = mix(col, moon_col, moon_visible);
 	} else {
 		float halo = (exp(-distance(cell, moon_pos) / 30.0) * 0.17 + exp(-distance(cell, moon_pos) / 90.0) * 0.06) * moon_visible;
+		// Fade out weak halo edges cleanly to prevent distant isolated dither dots at night.
+		halo *= smoothstep(0.03, 0.08, halo);
 		col += vec3(0.7, 0.78, 0.9) * stepped(halo, 8.0, cell);
 	}
 	// Height for the cloud is taken per 2x2 cloud block, not per row: a per-row
 	// threshold split blocks into 1-px white slivers along tower outlines.
-	col = cloud_at(cell, col, clamp((horizon_y - floor(cell.y / 2.0) * 2.0) / span, 0.0, 1.0));
+	vec3 sky_before_cloud = col;
+	vec3 cloud_col = cloud_at(cell, col, clamp((horizon_y - floor(cell.y / 2.0) * 2.0) / span, 0.0, 1.0));
+	float has_cloud = step(0.002, length(cloud_col - sky_before_cloud));
+	col = cloud_col;
+	// Sky Clock: sits behind foreground towers (mask_tex.r > 0.5), with weather-adaptive
+	// palette so digits stay crisp and readable even when clouds, rain, snow or fog roll in.
+	if (with_clock && clock_on > 0.001 && clock_pixel_lit(cell)) {
+		// Base clear-sky palette: dusk/dawn golden, bright day warm-ivory, night warm-amber.
+		float dusk = 4.0 * day * (1.0 - day);
+		vec3 clear_col = mix(vec3(1.0, 0.78, 0.48), vec3(0.98, 0.96, 0.90), day);
+		clear_col = mix(clear_col, vec3(1.0, 0.86, 0.58), dusk * 0.65);
+		// Weather-specific palettes for guaranteed contrast & mood:
+		//   Overcast: deep slate-blue silhouette by day, warm gold by night
+		vec3 overcast_col = mix(vec3(1.0, 0.80, 0.50), vec3(0.20, 0.30, 0.44), day);
+		//   Rain: crisp cyan-ice LED by day, bright amber-gold cutting through rain at night
+		vec3 rain_col = mix(vec3(1.0, 0.82, 0.44), vec3(0.54, 0.86, 1.0), day);
+		//   Snow: deep glacier indigo by day (so white snow caps pop on top!), ice-blue glow at night
+		vec3 snow_col = mix(vec3(0.66, 0.88, 1.0), vec3(0.22, 0.38, 0.62), day);
+		//   Fog: deep muted indigo-slate by day, penetrating sodium-amber glow at night
+		vec3 fog_col = mix(vec3(1.0, 0.72, 0.38), vec3(0.26, 0.35, 0.46), day);
+
+		vec3 glyph_col = clear_col;
+		glyph_col = mix(glyph_col, overcast_col, clamp(overcast, 0.0, 1.0));
+		glyph_col = mix(glyph_col, rain_col, clamp(rain, 0.0, 1.0));
+		glyph_col = mix(glyph_col, snow_col, clamp(snow, 0.0, 1.0));
+		glyph_col = mix(glyph_col, fog_col, clamp(fog, 0.0, 1.0));
+
+		// When a bright daytime cloud drifts across clear-sky white digits, shift digits
+		// toward cool slate-blue so they stay effortlessly legible through the cloud.
+		float bg_luma = dot(col, vec3(0.299, 0.587, 0.114));
+		float bright_cloud_day = has_cloud * day * smoothstep(0.55, 0.82, bg_luma);
+		glyph_col = mix(glyph_col, vec3(0.24, 0.36, 0.52), bright_cloud_day * (1.0 - max(rain, max(snow, fog))));
+
+		// Alpha: translucent mirage in clear day, stronger in overcast/rain/snow/fog and at night.
+		float weather_boost = clamp(max(overcast * 0.55, max(rain * 0.75, max(snow * 0.72, fog * 0.65))), 0.0, 1.0);
+		float base_a = mix(0.84, mix(0.42, 0.76, weather_boost), day);
+		// Keep a subtle 22% cloud veil when clouds pass over, instead of erasing 92% of the clock.
+		float glyph_a = base_a * mix(1.0, 0.78, has_cloud) * clock_on;
+
+		if (clock_pitch >= 20.0) {
+			// Snow cap on the top 1-2 px of exposed Monolith strokes (same rule as roofs).
+			if (snow > 0.01 && (!clock_pixel_lit(cell - vec2(0.0, 1.0)) || !clock_pixel_lit(cell - vec2(0.0, 2.0)))) {
+				vec3 snow_cap = vec3(0.95, 0.97, 1.0) * mix(0.45, 1.0, day);
+				glyph_col = mix(glyph_col, snow_cap, snow * 0.92);
+				glyph_a = max(glyph_a, snow * 0.90 * clock_on);
+			}
+			// Gentle fog haze & low cloud deck veil (capped so digits never vanish).
+			glyph_col = mix(glyph_col, col, fog * 0.28);
+			glyph_col = mix(glyph_col, mix(cloud_shade, cloud_lit, 0.35), deck_at(cell) * 0.36);
+		}
+		// Keep sun & moon discs cleanly in front of the clock if they overlap.
+		bool over_celestial = (sun_visible > 0.05 && d < 11.0) || (moon_visible > 0.05 && r < 1.0);
+		if (!over_celestial) {
+			col = mix(col, glyph_col, glyph_a);
+		}
+	}
 	if (lightning > 0.002) {
 		// The whole cloud deck lights up from inside, brightest near the strike.
 		float near = exp(-abs(cell.x - bolt_x) / 260.0);
@@ -260,15 +362,8 @@ vec3 sky_at(vec2 p) {
 	return col;
 }
 
-// Low cloud deck in rain and fog: a ragged base drifting with the wind that
-// swallows the tops of the tallest towers. 0 clear .. 1 inside the cloud.
-float deck_at(vec2 cell) {
-	float amount = clamp(max(rain * 0.8 + overcast * 0.2, fog), 0.0, 1.0);
-	if (amount < 0.01) return 0.0;
-	float base = mix(150.0, 215.0, max(fog, rain * 0.75));
-	float ragged = 26.0 * fbm(vec2(cell.x * 0.006 + time * wind * 0.0004, 7.3)) - 13.0;
-	float inside = smoothstep(base + ragged + 10.0, base + ragged - 8.0, cell.y);
-	return stepped(inside, 4.0, cell) * amount;
+vec3 sky_at(vec2 p) {
+	return sky_at_ex(p, true);
 }
 
 // One texel = one scene pixel in every display mode. When the scene is shown
@@ -295,7 +390,9 @@ vec3 sample_base(vec2 p) {
 
 void fragment() {
 	vec2 p = (screen_pos - scene_origin) / scene_scale;
-	if (p.y < 0.0 || p.x < 0.0 || p.x >= base_size.x) {
+	if (p.y >= base_size.y) {
+		COLOR = vec4(vec3(0.02, 0.025, 0.03), 1.0);
+	} else if (p.y < 0.0 || p.x < 0.0 || p.x >= base_size.x) {
 		COLOR = vec4(sky_at(p), 1.0);
 	} else {
 		ivec2 ip = ivec2(floor(p));
@@ -336,7 +433,7 @@ void fragment() {
 				// Bay: mirrored sky in pixel rows, sliding ripple highlights, glitter path.
 				float row = cell.y - horizon_y;
 				float wobble = floor(sin(cell.y * 1.7 + time * 1.3) * 1.5 + 0.5);
-				vec3 mirror = sky_at(vec2(cell.x + wobble, horizon_y - 4.0 - row * 3.0));
+				vec3 mirror = sky_at_ex(vec2(cell.x + wobble, horizon_y - 4.0 - row * 3.0), false);
 				base = mix(base, mirror * 0.82, 0.55 * (1.0 - 0.4 * fog));
 				base = mix(base, vec3(0.45, 0.5, 0.52) * mix(0.3, 1.0, day), 0.35 * max(rain, fog));
 				float lane = floor((cell.x + time * (6.0 + mod(cell.y, 3.0) * 3.0) * (mod(cell.y, 2.0) * 2.0 - 1.0)) / 7.0);
@@ -344,6 +441,16 @@ void fragment() {
 				float glint = exp(-abs(cell.x - sun_pos.x) / 36.0) * sun_visible + exp(-abs(cell.x - moon_pos.x) / 16.0) * moon_visible * 0.7;
 				base = mix(base, mirror * 1.15 + vec3(0.06), crest * 0.5);
 				base += vec3(1.0, 0.92, 0.75) * crest * step(0.25, glint) * 0.6;
+			}
+			// Electronic Signboard Clock (pitch < 20.0): crisp illuminated LED sign,
+			// always pops clearly on top of rooftops / towers instead of being clipped away.
+			if (clock_on > 0.001 && clock_pitch < 20.0 && clock_pixel_lit(cell)) {
+				float dusk = 4.0 * day * (1.0 - day);
+				vec3 sign_col = mix(vec3(1.0, 0.78, 0.48), vec3(0.98, 0.96, 0.90), day);
+				sign_col = mix(sign_col, vec3(1.0, 0.86, 0.58), dusk * 0.65);
+				if (overcast > 0.01) sign_col = mix(sign_col, mix(vec3(1.0, 0.80, 0.50), vec3(0.20, 0.30, 0.44), day), overcast);
+				if (rain > 0.01) sign_col = mix(sign_col, mix(vec3(1.0, 0.82, 0.44), vec3(0.54, 0.86, 1.0), day), rain);
+				base = mix(base, sign_col, 0.95);
 			}
 			COLOR = vec4(base, 1.0);
 		}

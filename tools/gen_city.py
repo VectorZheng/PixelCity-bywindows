@@ -234,66 +234,160 @@ def stock_exchange(cx, top=250, d=0.3):
     beacon(cx, top - 1, d)
 
 
-def spring_bamboo(cx, top=124, d=0.38):
-    white, rib = C("e3e5e0"), C("c3c7c4")
-    for y in range(top, SHORE):
-        if y < top + 78:
-            half = int(round(21 * np.sqrt((y - top) / 78.0)))
+def dji_sky_city(cx=380, top=188, d=0.42):
+    """大疆天空之城 (DJI Sky City by Foster + Partners):
+    Dual steel-truss towers (East 213m / North 194m) with cantilevered 6-sided glass cubes
+    floating in mid-air, connected by a high-altitude suspension bridge 105m above ground."""
+    steel, steel_hi, glass = C("38424b"), C("8896a2"), C("4d7692")
+    # East Tower (cx - 16..cx - 2, top=188)
+    e_x0, e_x1 = cx - 18, cx - 4
+    put(e_x0, top, e_x1, SHORE, steel, d)
+    # North Tower (cx + 4..cx + 18, top=206)
+    n_x0, n_x1 = cx + 4, cx + 18
+    put(n_x0, top + 18, n_x1, SHORE, steel, d)
+    # Suspension Bridge between towers at y = 264..267
+    put(e_x1, 264, n_x0, 267, C("d0d8dc"), d)
+    put(e_x1, 267, n_x0, 268, C("242d34"), d)
+    # Floating cantilevered glass cubes (3 cubes on East tower, 3 cubes on North tower)
+    cubes = [
+        # East tower cubes: (x0, y0, x1, y1)
+        (e_x0 - 9, top + 14, e_x0 + 1, top + 42),
+        (e_x0 - 8, top + 52, e_x0 + 1, top + 78),
+        (e_x1 - 1, top + 32, e_x1 + 8, top + 60),
+        # North tower cubes
+        (n_x1 - 1, top + 30, n_x1 + 9, top + 58),
+        (n_x1 - 1, top + 68, n_x1 + 8, top + 94),
+        (n_x0 - 7, top + 48, n_x0 + 1, top + 74),
+    ]
+    for c_x0, c_y0, c_x1, c_y1 in cubes:
+        # Shadow underneath cantilevered cube
+        put(c_x0, c_y1, c_x1, c_y1 + 3, C("182026"), d)
+        # Cube glass body
+        office_glass(c_x0, c_x1, c_y0, d, glass="4f7894", frame="c6d2dc", floor=3, lightshow=True)
+        # Truss framework outline
+        put(c_x0, c_y0, c_x1, c_y0 + 1, steel_hi, d)
+        put(c_x0, c_y1 - 1, c_x1, c_y1, steel_hi, d)
+        put(c_x0, c_y0, c_x0 + 1, c_y1, steel_hi, d)
+        put(c_x1 - 1, c_y0, c_x1, c_y1, steel_hi, d)
+    # Crown helipads & beacons
+    put(e_x0 + 1, top - 3, e_x1 - 1, top, C("a4b2bc"), d)
+    beacon(e_x0 + 7, top - 4, d)
+    beacon(n_x0 + 7, top + 15, d)
+
+
+def one_shenzhen_bay(cx=530, top=152, d=0.40):
+    """深圳湾 1 号 (One Shenzhen Bay · T7 Raffles Tower 350m):
+    Super-tall waterfront tower with refined horizontal silver louvers and cantilevered sky-deck."""
+    glass, silver, dark = C("46687e"), C("e6ecf0"), C("283540")
+    w = 17
+    # Tower shaft with continuous horizontal silver sunshade ribs every 3 pixels
+    for y in range(top + 8, SHORE):
+        put(cx - w, y, cx + w, y + 1, dark, d)
+        if (y - top) % 3 == 0:
+            put(cx - w, y, cx + w, y + 1, silver, d)
         else:
-            half = 21
-        if half < 1:
-            continue
-        for x in range(cx - half, cx + half):
-            col = white if (x - cx) % 2 == 0 else rib
-            if x >= cx + half - half // 3:
-                col = shade(col, 0.8)
-            if (x - cx) % 2 and (y - top) % 4 and y > top + 6:
-                window(x, y, x + 1, y + 1, shade(C("49647a"), 1.0 if x < cx + half - half // 3 else 0.8), OFFICE, d, lightshow=True)
-            else:
-                put(x, y, x + 1, y + 1, col, d)
-    for y in range(top + 6, SHORE, 4):
-        for x in range(cx - 21, cx + 21, 4):
-            sel = win_class[y:y + 4, x:x + 4] == OFFICE
-            win_id[y:y + 4, x:x + 4][sel] = next_id[0] % 65535 + 1
-            next_id[0] += 1
+            for x in range(cx - w + 2, cx + w - 2):
+                if (x - cx) % 3 != 0:
+                    window(x, y, x + 1, y + 1, glass, OFFICE, d, lightshow=True)
+        # Rounded side corners
+        put(cx - w, y, cx - w + 1, y + 1, shade(silver, 1.05), d)
+        put(cx + w - 1, y, cx + w, y + 1, shade(silver, 0.85), d)
+    # Cantilevered sky-deck lantern at the top (top..top + 8)
+    put(cx - w - 2, top, cx + w + 2, top + 8, silver, d)
+    put(cx - w, top + 2, cx + w, top + 7, C("325068"), d)
     beacon(cx, top - 1, d)
 
 
-def kk100(cx, top=138, d=0.36):
-    glass, frame = C("5e7d95"), C("aab8c0")
+def spring_bamboo(cx, top=118, d=0.38):
+    """中国华润大厦·春笋 (China Resources Tower 392.5m):
+    56 diagrid structural columns weaving an elegant tapering bamboo-shoot silhouette."""
+    white, steel_dark = C("eef1ed"), C("96a29e")
+    h_max = 84
     for y in range(top, SHORE):
-        if y < top + 20:
-            half = int(round(18 * np.sqrt((y - top) / 20.0)))
+        # Precise curved profile: narrow at top, gracefully swelling at middle, tapering gently at base
+        t = (y - top) / float(h_max) if y < top + h_max else 1.0
+        if y < top + h_max:
+            # Curved bamboo-shoot profile
+            half = int(round(22 * (np.sin(t * np.pi * 0.5) ** 0.65)))
+        else:
+            half = 22
+        if half < 1: continue
+        # Base glass fill
+        put(cx - half, y, cx + half, y + 1, C("354e60"), d)
+        # Draw diagrid criss-cross ribs (56 columns)
+        for x in range(cx - half, cx + half):
+            # Diagrid mathematical pattern
+            is_diagrid = ((x - cx + y * 2) % 6 == 0) or ((x - cx - y * 2) % 6 == 0)
+            is_edge = (x == cx - half or x == cx + half - 1)
+            if is_diagrid or is_edge:
+                col = white if x < cx + half - max(2, half // 3) else steel_dark
+                put(x, y, x + 1, y + 1, col, d)
+            elif (y - top) % 4 != 0 and (x - cx) % 3 != 0:
+                g_col = C("486c85") if x < cx + half - half // 3 else C("385468")
+                window(x, y, x + 1, y + 1, g_col, OFFICE, d, lightshow=True)
+    # Sharp spire tip at the crown
+    put(cx - 1, top - 8, cx + 1, top, white, d)
+    beacon(cx, top - 9, d)
+
+
+def kk100(cx=1340, top=134, d=0.36):
+    """京基 100·KK100 (441.8m):
+    Iconic parabolic curved waterfall glass curtain with sky atrium and arched observation lantern."""
+    frame, frame_hi = C("9ab0be"), C("d0deeb")
+    for y in range(top, SHORE):
+        if y < top + 26:
+            # Elegant parabolic arch roof
+            t = (y - top) / 26.0
+            half = int(round(18 * np.sqrt(t)))
         else:
             half = 18
-        if half < 1:
-            continue
+        if half < 1: continue
         put(cx - half, y, cx + half, y + 1, frame, d)
-        put(cx + half - 6, y, cx + half, y + 1, shade(frame, 0.78), d)
-    # Arched crown: a dark open lantern under the curved roof.
-    put(cx - 12, top + 8, cx + 12, top + 18, C("2c3a46"), d)
-    office_glass(cx - 17, cx + 17, top + 22, d, glass="5e7d95", frame="aab8c0", floor=3, lightshow=True)
-    put(cx - 18, top + 20, cx + 18, top + 22, shade(frame, 1.1), d)
+        put(cx + half - 5, y, cx + half, y + 1, shade(frame, 0.78), d)
+    # Arched sky atrium lantern under the curved roof (top + 8 .. top + 22)
+    put(cx - 12, top + 8, cx + 12, top + 22, C("24303c"), d)
+    # Continuous vertical waterfall glass curtain wall
+    office_glass(cx - 17, cx + 17, top + 24, d, glass="4c7490", frame="8fa8bc", floor=3, lightshow=True)
+    put(cx - 18, top + 22, cx + 18, top + 24, frame_hi, d)
     beacon(cx, top - 1, d)
 
 
-def diwang(cx, top=160, d=0.42):
-    office_glass(cx - 16, cx + 12, top, d, glass="4f8b86", frame="a5c2bc", floor=3, lightshow=True)
-    # Rounded core tower on the east side, a little taller.
-    for y in range(top - 10, SHORE):
-        k = 1.0 if y > top - 4 else 0.0
-        put(cx + 12, y, cx + 20, y + 1, C("8fb1aa") if (y // 3) % 2 else C("7aa098"), d)
-        put(cx + 18, y, cx + 20, y + 1, C("5f7f79"), d)
-    # Twin masts.
-    for mx in (cx - 9, cx + 5):
-        put(mx, top - 26, mx + 1, top, C("c6d4d0"), d)
+def diwang(cx=1470, top=142, d=0.42):
+    """地王大厦·信兴广场 (Diwang Mansion 383.95m):
+    Shenzhen's iconic green skyscraper with 1:9 slender aspect ratio, eastern circular core tower,
+    4-tiered setback crown, and twin red-striped broadcast masts."""
+    emerald, emerald_dark = C("38776f"), C("24504a")
+    frame, frame_hi = C("a0c2bb"), C("d2e5e0")
+    # Main tower body: cx - 18 .. cx + 12
+    m_x0, m_x1 = cx - 18, cx + 12
+    office_glass(m_x0, m_x1, top + 16, d, glass="3b7a71", frame="9bc0b8", floor=3, lightshow=True)
+    # Vertical titanium center accent stripe
+    for y in range(top + 16, SHORE):
+        put(cx - 4, y, cx - 2, y + 1, frame_hi, d)
+    # East circular core tower (taller by 10m, from top + 6 down to shore)
+    for y in range(top + 6, SHORE):
+        put(cx + 12, y, cx + 20, y + 1, frame if (y // 3) % 2 == 0 else emerald, d)
+        put(cx + 18, y, cx + 20, y + 1, emerald_dark, d) # shadow on east curved flank
+    # 4-tiered setback crown (top..top + 16)
+    steps = [(14, top + 12, top + 16), (11, top + 8, top + 12), (8, top + 4, top + 8), (5, top, top + 4)]
+    for hw, y0, y1 in steps:
+        put(cx - hw - 2, y0, cx + hw - 2, y1, frame_hi, d)
+        put(cx - hw - 1, y0 + 1, cx + hw - 3, y1, emerald, d)
+    # Twin broadcast masts with red/white hazard bands (cx - 8 and cx + 3)
+    for mx in (cx - 8, cx + 4):
+        # 26-pixel tall antenna mast
+        for my in range(top - 26, top):
+            # Alternating red/white aviation bands
+            band_col = C("d82a24") if ((top - my) // 4) % 2 == 0 else C("edf2f4")
+            put(mx, my, mx + 1, my + 1, band_col, d)
         beacon(mx, top - 27, d)
-    put(cx - 12, top - 4, cx + 9, top, C("9dbab4"), d)
 
 
 def seg_plaza(cx, top=184, d=0.4):
+    """赛格广场 (SEG Plaza 355.8m):
+    Octagonal steel-concrete tower with twin hazard masts in the heart of Huaqiangbei."""
     office_glass(cx - 16, cx + 16, top, d, glass="587080", frame="b2bcc2", floor=3)
-    # Chamfered octagon corners.
+    # Chamfered octagon corners
     img[top:top + 2, cx - 16:cx - 14, 3] = 0
     sky[top:top + 2, cx - 16:cx - 14] = 1
     img[top:top + 2, cx + 14:cx + 16, 3] = 0
@@ -304,7 +398,9 @@ def seg_plaza(cx, top=184, d=0.4):
         beacon(mx, top - 31, d)
 
 
-def tencent(cx, d=0.4):
+def tencent(cx=596, d=0.4):
+    """腾讯滨海大厦 (Tencent Binhai Mansion):
+    Twin towers (248m / 194m) connected by three massive multi-story sky-bridges."""
     office_glass(cx - 22, cx + 2, 208, d, glass="3f6a8f", frame="98aec0", floor=3)
     office_glass(cx + 8, cx + 28, 238, d, glass="3f6a8f", frame="98aec0", floor=3)
     for y in (252, 290, 326):  # the three "links" between the towers
@@ -315,18 +411,88 @@ def tencent(cx, d=0.4):
     beacon(cx + 18, 237, d)
 
 
+def guomao(cx=1760, top=236, d=0.44):
+    """深圳国贸大厦 (Shenzhen International Trade Centre 160m):
+    Historic symbol of 'Shenzhen Speed' (3 days per floor) with octagonal tower and revolving restaurant."""
+    stone, stone_dark = C("d8dedb"), C("88928e")
+    w = 15
+    # Octagonal main shaft
+    for y in range(top + 18, SHORE):
+        put(cx - w, y, cx + w, y + 1, stone, d)
+        put(cx + w - 4, y, cx + w, y + 1, stone_dark, d)
+        # Office strip windows
+        if (y - top) % 4 != 0:
+            for x in range(cx - w + 2, cx + w - 2):
+                if (x - cx) % 3 != 0:
+                    window(x, y, x + 1, y + 1, C("425b6d"), OFFICE, d)
+        # Octagonal chamfered corners
+        put(cx - w, y, cx - w + 1, y + 1, C("edf2ef"), d)
+    # The famous 360-degree Flying-Saucer Revolving Restaurant (top + 6 .. top + 18)
+    r_w = 21 # wider saucer disk cantilevered out
+    put(cx - r_w, top + 6, cx + r_w, top + 18, C("18242e"), d) # shadow
+    put(cx - r_w, top + 7, cx + r_w, top + 10, C("eef3f0"), d) # top saucer rim
+    # Full panorama glass band
+    for x in range(cx - r_w + 1, cx + r_w - 1):
+        window(x, top + 10, x + 1, top + 15, C("5282a0"), OFFICE, d, lightshow=True)
+    put(cx - r_w + 2, top + 15, cx + r_w - 2, top + 18, stone_dark, d) # lower tapered saucer
+    # Central rooftop antenna
+    put(cx, top - 14, cx + 1, top + 6, C("e0e6e8"), d)
+    beacon(cx, top - 15, d)
+
+
+def bay_bridge(cx=1970, top=248, d=0.48):
+    """深圳湾跨海大桥桥塔与斜拉索 (Shenzhen Bay Bridge Cable Tower):
+    Graceful inverted-Y cable-stayed pylon rising above the distant bay horizon with harp cables."""
+    pylon, cable = C("eaf0f2"), C("c0ced6")
+    # Inverted Y Pylon
+    for y in range(top, SHORE - 30):
+        t = (y - top) / float(SHORE - 30 - top)
+        if t < 0.45:
+            # Single upper shaft
+            put(cx - 2, y, cx + 2, y + 1, pylon, d)
+        else:
+            # Bifurcated inverted-Y legs
+            spread = int(round((t - 0.45) * 14))
+            put(cx - 2 - spread, y, cx - spread, y + 1, pylon, d)
+            put(cx + spread, y, cx + 2 + spread, y + 1, pylon, d)
+    # Delicate harp cable lines radiating into the horizon
+    for cy in range(top + 10, top + 55, 7):
+        for side in (-1, 1):
+            for step in range(1, 38):
+                kx = cx + side * step * 2
+                ky = cy + step * 2
+                if 0 <= kx < W and ky < SHORE - 20:
+                    put(kx, ky, kx + 1, ky + 1, cable, d)
+    beacon(cx, top - 1, d)
+
+
 def civic_centre(x0, x1, d=0.12):
-    # Colonnaded hall under the famous wing-shaped roof (大鹏展翅).
+    """深圳市民中心·大鹏展翅 (Shenzhen Civic Centre 435m wing roof):
+    Monumental soaring wave roof with Central Glass Atrium, Yellow Round Hall (人大) & Red Cylinder Hall (政协)."""
+    # Main hall base below
     put(x0 + 10, 334, x1 - 10, SHORE, C("aeb4b4"), d)
     for x in range(x0 + 12, x1 - 12, 6):
         put(x, 338, x + 2, SHORE, C("d8dcda"), d)
         window(x + 2, 338, x + 6, SHORE - 2, C("3c4c58"), OFFICE, d)
+    # The two symbolic civic halls under the roof:
+    # West Hall: Yellow Round Auditorium (深圳市人大) at x = x0 + 45..x0 + 95
+    put(x0 + 45, 326, x0 + 95, 342, C("e8b832"), d)
+    put(x0 + 47, 328, x0 + 93, 340, C("f5ca45"), d)
+    # East Hall: Red Cylindrical Tower (深圳市政协) at x = x1 - 95..x1 - 45
+    put(x1 - 95, 324, x1 - 45, 342, C("b82822"), d)
+    put(x1 - 93, 326, x1 - 47, 340, C("d43a32"), d)
+    # Center Grand Glass Canopy
     mid = (x0 + x1) / 2
+    put(int(mid) - 25, 325, int(mid) + 25, 342, C("42667d"), d)
+    # Famous soaring wing-shaped roof (大鹏展翅) sweeping across 230 pixels
     for x in range(x0, x1):
         t = (x - mid) / ((x1 - x0) / 2)
-        y = 330 - 10 * np.cos(t * np.pi / 2) ** 2 + 5 * abs(t) ** 3
+        # Dynamic aerodynamic wave curve
+        y = 328 - 14 * np.cos(t * np.pi * 0.5) ** 2 + 8 * abs(t) ** 2.2
         y = int(round(y))
-        put(x, y, x + 1, y + 3, C("e6e9e6"), d)
+        # Roof thickness and bright pearl-white aviation coating
+        put(x, y - 1, x + 1, y + 3, C("f6f8f8"), d)
+        put(x, y + 2, x + 1, y + 4, C("98a2a4"), d) # roof soffit shadow
         put(x, y + 3, x + 1, y + 5, C("8f9897"), d)
     # Central red-and-yellow drum (the hall under the roof's middle).
     put(mid - 10, 322, mid + 10, 334, C("c9a24a"), d)
@@ -538,10 +704,14 @@ def despeckle(top=0, bottom=SHORE):
 def build():
     hills()
     far_towers()
+    dji_sky_city(380)
+    record_building("dji_sky_city", 354, 188, 404, "landmark")
+    one_shenzhen_bay(530)
+    record_building("one_shenzhen_bay", 512, 152, 548, "landmark")
     tencent(596)
     record_building("tencent", 574, 207, 624, "landmark")
     spring_bamboo(780)
-    record_building("spring_bamboo", 759, 123, 801, "landmark")
+    record_building("spring_bamboo", 758, 110, 802, "landmark")
     seg_plaza(940)
     record_building("seg_plaza", 924, 153, 956, "landmark")
     ping_an(1110)
@@ -551,7 +721,11 @@ def build():
     kk100(1340)
     record_building("kk100", 1322, 137, 1358, "landmark")
     diwang(1470)
-    record_building("diwang", 1454, 133, 1490, "landmark")
+    record_building("diwang", 1450, 115, 1490, "landmark")
+    guomao(1760)
+    record_building("guomao", 1738, 222, 1782, "landmark")
+    bay_bridge(1970)
+    record_building("bay_bridge", 1930, 248, 2010, "landmark")
     near_layer()
     civic_centre(1000, 1230)
     record_building("civic_centre", 1000, 318, 1230, "landmark")

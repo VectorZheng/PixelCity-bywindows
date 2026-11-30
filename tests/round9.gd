@@ -37,6 +37,9 @@ func _run() -> void:
 		preview._process(0.1)
 	await process_frame
 	# Hover over Ping An Finance Centre in scene space -> verify card populates cleanly.
+	# The saved preview config belongs to whoever ran the wallpaper last (hover cards
+	# can be switched off there), so the test turns pointer info back on itself.
+	preview.hover_info = true
 	var target: Rect2 = preview._display_rect(preview.get_viewport_rect().size, preview.BACKDROP.get_size(), preview.display_mode)
 	var sc: Vector2 = target.size / preview.BACKDROP.get_size()
 	preview.pointer_override = target.position + Vector2(1110.0, 180.0) * sc

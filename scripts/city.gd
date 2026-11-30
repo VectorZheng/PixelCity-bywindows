@@ -8,6 +8,10 @@ const BASE: Texture2D = preload("res://assets/layers/city-base.png")
 const WINDOWS: Texture2D = preload("res://assets/layers/city-windows.png")
 const ENTRANCE_ART: Texture2D = preload("res://assets/huaxin-entrances.png")
 const SHELTER_ART: Texture2D = preload("res://assets/shenzhen-shelter.png")
+# Same shelter with the bench repainted as seen from behind (tools/gen_shelter_back.py):
+# the near-side shelter stands with the carriageway behind it, so its bench must
+# face the road, matching the seated citizens painted with _draw_seated_back().
+const SHELTER_BACK_ART: Texture2D = preload("res://assets/shenzhen-shelter-back.png")
 const SHELTER_SOURCE := Rect2(37, 71, 1835, 722)
 const METRO: Texture2D = preload("res://assets/shenzhen-metro3.png")
 const METRO_BASE: Texture2D = preload("res://assets/vehicles/sz-metro-base.png")
@@ -32,6 +36,8 @@ const YU7_GREEN: Texture2D = preload("res://assets/yu7-green.png")
 # the complete opaque vehicles while excluding near-transparent edge noise.
 const SU7_SOURCE := Rect2(33, 49, 2106, 654)
 const YU7_SOURCE := Rect2(24, 64, 1941, 695)
+const VehicleArt = preload("res://scripts/vehicle_art.gd")
+const ActorPoses = preload("res://scripts/actor_poses.gd")
 const Aircraft = preload("res://scripts/aircraft.gd")
 const Residents = preload("res://scripts/residents.gd")
 const Transit = preload("res://scripts/transit.gd")
@@ -39,6 +45,7 @@ const Schedule = preload("res://scripts/schedule.gd")
 const Station = preload("res://scripts/station.gd")
 const StationRoutes = preload("res://scripts/station_routes.gd")
 const StreetDetails = preload("res://scripts/street_details.gd")
+const StreetFurniture = preload("res://scripts/street_furniture.gd")
 const MetroLine = preload("res://scripts/metro_line.gd")
 const Cafe = preload("res://scripts/cafe.gd")
 const Park = preload("res://scripts/park.gd")
@@ -56,6 +63,11 @@ const Traffic = preload("res://scripts/traffic.gd")
 const Crowd = preload("res://scripts/crowd.gd")
 const Life = preload("res://scripts/life.gd")
 const Buildings = preload("res://scripts/buildings.gd")
+const SkyHudScript = preload("res://scripts/sky_hud.gd")
+const SkyClockScript = preload("res://scripts/sky_clock.gd")
+const NowPlayingScript = preload("res://scripts/now_playing.gd")
+const VinylPlayerScript = preload("res://scripts/vinyl_player.gd")
+const Underground = preload("res://scripts/underground.gd")
 const CROWD_SHEETS: Array[Texture2D] = [preload("res://assets/people-real/crowd-walk-0.png"), preload("res://assets/people-real/crowd-walk-1.png"), preload("res://assets/people-real/crowd-walk-2.png"), preload("res://assets/people-real/crowd-walk-3.png"), preload("res://assets/people-real/crowd-walk-4.png"), preload("res://assets/people-real/crowd-walk-5.png")]
 # Generated recolours of the SU7 side view (tools/gen_vehicles.py) share SU7_SOURCE.
 const CAR_SPRITES := {"blue": preload("res://assets/vehicles/taxi-blue.png"), "white": preload("res://assets/vehicles/car-white.png"), "black": preload("res://assets/vehicles/car-black.png"), "silver": preload("res://assets/vehicles/car-silver.png"), "yellow": preload("res://assets/su7-yellow.png")}
@@ -79,25 +91,55 @@ var time_until_refresh := 0.0
 var elapsed := 0.0
 var animation_time := 0.0
 var settings_timer := 0.0
-const DISPLAY_MODES := ["fill", "fit", "stretch", "sky", "panorama"]
+const DISPLAY_MODES := ["fill", "fit", "sky", "panorama"]
 const PANORAMA_SPAN := 1480.0
 var display_mode := "panorama"
+# Every settings change is eased instead of snapping: the visible artwork rect
+# glides between the old and new layout, the clock sweeps to the new time, the
+# pixel grid dissolves and the pedestrians fade back in after a cast swap.
+const DISPLAY_ANIM_TIME := 0.5
+const CLOCK_ANIM_TIME := 0.9
+var _display_prev_mode := ""
+var _display_anim := 1.0
+var _grid_ready := false
+var _grid_alpha := 0.0
+var _grid_cell := 0.0
+var _clock_anim_from := 0.0
+var _clock_anim_delta := 0.0
+var _clock_anim := 1.0
+var _people_fade := 1.0
 # Unified pixel grid: "off", "fine" (one scene pixel per cell) or "coarse" (two).
 var pixel_grid := "off"
 var _pixel_rect: ColorRect
 var _pixel_select: OptionButton
+var _hover_select: OptionButton
+var _hud_select: OptionButton
+var _sky_clock_select: OptionButton
+var _vinyl_select: OptionButton
+var sky_clock_mode := "monolith"
+var vinyl_enabled := true
+var _now_playing: NowPlayingScript
+var _vinyl: VinylPlayerScript
+var _vinyl_tween: Tween
 const PIXEL_MODES := ["off", "fine", "coarse"]
 var settings_path := ""
+# Wallpaper mode: hovering people and buildings pops a card. It can be switched
+# off so the desktop wallpaper never shows a card by accident.
+var hover_info := true
 var panel_visible := true
+var hud_visible := true
 var _http: HTTPRequest
 var _panel: PanelContainer
+var _hud: SkyHudScript
 var _status_label: Label
 var _mode_select: OptionButton
 var _line_select: OptionButton
 var _station_select: OptionButton
+var _settings_scroll: ScrollContainer
 var _settings_box: VBoxContainer
 var _settings_toggle: Button
 var _screen_font: SystemFont
+var _ui_font: SystemFont
 var walk_sheets: Array[Texture2D] = [WALK, WALK_EXTRA, WALK_MORE, WALK_FOUR, WALK_FIVE]
 var walk_sheets_smooth: Array[Texture2D] = []
 var walk_sheets_reversed: Array[Texture2D] = []
@@ -113,7 +155,7 @@ var shoe_colors: Array[Color] = []
 var hair_colors: Array[Color] = []
 var shirt_colors: Array[Color] = []
 # Smoothed 0..1 weights so weather, clouds and the panel never pop in or out.
-var weather_weights := {"rain": 0.0, "snow": 0.0, "fog": 0.0, "clouds": 0.0, "overcast": 0.0, "cover": 0.2}
+var weather_weights := {"rain": 0.0, "snow": 0.0, "fog": 0.0, "clouds": 0.0, "overcast": 0.0, "cover": 0.2, "wind": 0.2, "rain_density": 0.4}
 var _panel_tween: Tween
 # Hover identity card: person hit boxes are recorded in scene space while drawing.
 var _hit_boxes: Array = []
@@ -173,9 +215,11 @@ var _escalator_time := 0.0
 func _ready() -> void:
 	Engine.max_fps = 60
 	DisplayServer.window_set_title("深圳像素城市 · Preview")
-	get_window().min_size = Vector2i(600, 200)
+	if get_tree().current_scene == self:
+		get_window().min_size = Vector2i(760, 560)
 	var appdata := OS.get_environment("APPDATA")
 	settings_path = appdata.path_join("PixelCity").path_join("preview-display.cfg") if not appdata.is_empty() else OS.get_user_data_dir().path_join("preview-display.cfg")
+	_load_initial_hud_setting()
 	_load_display_mode()
 	_apply_cast(cast)
 	bus_reversed = Art.flipped(SHENZHEN_BUS)
@@ -185,14 +229,24 @@ func _ready() -> void:
 	add_child(_http)
 	_configure_proxy()
 	_http.request_completed.connect(_on_weather_completed)
+	var ui_names := PackedStringArray(["PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "SimHei", "Arial"])
 	_screen_font = SystemFont.new()
-	_screen_font.font_names = PackedStringArray(["PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "SimHei", "Arial"])
+	_screen_font.font_names = ui_names
 	# Signs are drawn at 4–11 scene pixels and then scaled ~2.6× to the screen.
 	# A distance-field font stays sharp at that scale instead of a blurred bitmap.
 	_screen_font.multichannel_signed_distance_field = true
 	_screen_font.msdf_size = 48
+	_ui_font = SystemFont.new()
+	_ui_font.font_names = ui_names
+	_ui_font.allow_system_fallback = true
 	_build_panel()
+	_build_sky_hud()
+	_now_playing = NowPlayingScript.new()
+	if DisplayServer.get_name() != "headless" or ("--demo-track" in OS.get_cmdline_args()) or ("--demo-track" in OS.get_cmdline_user_args()):
+		_now_playing.start()
+	_position_vinyl(false)
 	_build_card()
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_backdrop = _pixel_layer(BACKDROP_SHADER, false)
 	_backdrop.show_behind_parent = true
 	_ambient = _shader_layer(AMBIENT_SHADER)
@@ -220,6 +274,7 @@ func _ready() -> void:
 	_load_cache()
 	_request_weather()
 	_update_panel()
+	_refresh_hud()
 	queue_redraw()
 	if OS.get_cmdline_user_args().has("--capture-test"):
 		_capture_test.call_deferred()
@@ -307,6 +362,39 @@ func _configure_proxy() -> void:
 	if found:
 		_http.set_https_proxy(found.get_string(1), int(found.get_string(2)))
 
+func _panel_section(title: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	var label := Label.new()
+	label.text = title
+	label.add_theme_color_override("font_color", Color(1.0, 0.79, 0.63, 0.95))
+	label.add_theme_font_size_override("font_size", 16)
+	header.add_child(label)
+	var rule := HSeparator.new()
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.add_theme_color_override("separator", Color(1.0, 0.8, 0.62, 0.16))
+	header.add_child(rule)
+	box.add_child(header)
+	return box
+
+func _panel_pair(left: Control, right: Control) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	for control in [left, right]:
+		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(control)
+	return grid
+
+func _panel_rule() -> HSeparator:
+	var rule := HSeparator.new()
+	rule.add_theme_color_override("separator", Color(1.0, 0.82, 0.66, 0.13))
+	return rule
+
 func _build_panel() -> void:
 	var grid_layer := CanvasLayer.new()
 	grid_layer.layer = 2
@@ -324,55 +412,85 @@ func _build_panel() -> void:
 	add_child(layer)
 	_panel = PanelContainer.new()
 	_panel.position = Vector2(16, 16)
-	_panel.custom_minimum_size = Vector2(256, 0)
+	_panel.custom_minimum_size = Vector2(420, 0)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.055, 0.1, 0.84)
+	style.bg_color = Color(0.035, 0.055, 0.1, 0.85)
 	style.corner_radius_top_left = 8
 	style.corner_radius_top_right = 8
 	style.corner_radius_bottom_left = 8
 	style.corner_radius_bottom_right = 8
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
 	_panel.add_theme_stylebox_override("panel", style)
 	_panel.theme = _panel_theme()
 	layer.add_child(_panel)
+	_panel.item_rect_changed.connect(func() -> void: _position_vinyl(false))
+	_vinyl = VinylPlayerScript.new()
+	_vinyl.ui_font = _ui_font
+	_vinyl.position = Vector2(16.0, 16.0)
+	_vinyl.control_pressed.connect(func(kind: String) -> void:
+		if _now_playing: _now_playing.command(kind))
+	layer.add_child(_vinyl)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
 	_status_label = Label.new()
 	_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.81))
-	_status_label.add_theme_font_size_override("font_size", 13)
+	_status_label.add_theme_font_size_override("font_size", 19)
+	_status_label.add_theme_constant_override("line_spacing", 5)
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_status_label)
+	column.add_child(_panel_rule())
 	_settings_toggle = Button.new()
 	_settings_toggle.text = "⚙ 显示与演示设置 ▾"
 	_settings_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_settings_toggle.add_theme_font_size_override("font_size", 19)
 	_settings_toggle.pressed.connect(func() -> void:
 		_settings_box.visible = not _settings_box.visible
+		_settings_scroll.visible = _settings_box.visible
+		_sync_panel_scroll_height()
 		_settings_toggle.text = "⚙ 收起设置 ▴" if _settings_box.visible else "⚙ 显示与演示设置 ▾")
 	column.add_child(_settings_toggle)
+	_settings_scroll = ScrollContainer.new()
+	_settings_scroll.visible = false
+	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_settings_scroll)
 	_settings_box = VBoxContainer.new()
 	_settings_box.visible = false
-	_settings_box.add_theme_constant_override("separation", 6)
-	column.add_child(_settings_box)
+	_settings_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_box.add_theme_constant_override("separation", 12)
+	_settings_scroll.add_child(_settings_box)
+	# --- 画面 -------------------------------------------------------------
+	var look := _panel_section("画面")
 	_cast_select = OptionButton.new()
-	_cast_select.add_item("人物：动漫角色")
-	_cast_select.add_item("人物：写实市民")
+	_cast_select.add_item("人物：动漫")
+	_cast_select.add_item("人物：写实")
 	_cast_select.select(CASTS.keys().find(cast))
 	_cast_select.item_selected.connect(func(index: int) -> void:
 		_apply_cast(CASTS.keys()[index])
 		_save_display_settings())
-	_settings_box.add_child(_cast_select)
+	_pixel_select = OptionButton.new()
+	_pixel_select.add_item("像素：关")
+	_pixel_select.add_item("像素：细")
+	_pixel_select.add_item("像素：粗")
+	_pixel_select.select(PIXEL_MODES.find(pixel_grid))
+	_pixel_select.item_selected.connect(func(index: int) -> void:
+		pixel_grid = PIXEL_MODES[index]
+		_save_display_settings())
+	look.add_child(_panel_pair(_cast_select, _pixel_select))
 	_mode_select = OptionButton.new()
-	_mode_select.add_item("填充屏幕（保持比例，裁切两侧）")
-	_mode_select.add_item("完整显示（保持比例，可能留边）")
-	_mode_select.add_item("拉伸铺满（可能变形）")
+	_mode_select.add_item("填充屏幕（裁切两侧）")
+	_mode_select.add_item("完整显示（可能留边）")
 	_mode_select.add_item("城市放大（近景特写）")
 	_mode_select.add_item("全景铺满（完整城市，推荐）")
 	_mode_select.select(_mode_index(display_mode))
 	_mode_select.item_selected.connect(_on_display_mode_selected)
-	_settings_box.add_child(_mode_select)
+	look.add_child(_mode_select)
+	_settings_box.add_child(look)
+	# --- 场景 -------------------------------------------------------------
+	var scene := _panel_section("场景")
 	_line_select = OptionButton.new()
 	for num in MetroLine.line_numbers():
 		var info := MetroLine.line_info(num)
@@ -392,8 +510,8 @@ func _build_panel() -> void:
 		_save_display_settings()
 		_update_panel()
 		queue_redraw())
-	_settings_box.add_child(_line_select)
-	_settings_box.add_child(_station_select)
+	scene.add_child(_line_select)
+	scene.add_child(_station_select)
 	var weather_select := OptionButton.new()
 	weather_select.add_item("天气：实时数据", -1)
 	weather_select.add_item("天气演示：晴", 0)
@@ -405,32 +523,79 @@ func _build_panel() -> void:
 		weather_override = [-1, 0, 63, 75, 45, 95][index]
 		_sync_weather_effects()
 		_update_panel()
+		_refresh_hud()
 		queue_redraw())
-	_settings_box.add_child(weather_select)
+	scene.add_child(weather_select)
 	_clock_select = OptionButton.new()
 	var clocks := [[-1.0, "时间：实时"], [5.5, "时间演示：黎明 05:30"], [8.0, "时间演示：早高峰 08:00"], [12.5, "时间演示：正午 12:30"],
 		[17.6, "时间演示：日落 17:36"], [18.3, "时间演示：晚高峰 18:20"], [21.0, "时间演示：夜晚 21:00（烧烤出摊）"], [22.5, "时间演示：宵夜 22:30（烧烤营业）"], [2.5, "时间演示：深夜 02:30"]]
 	for entry in clocks: _clock_select.add_item(entry[1])
 	_clock_select.item_selected.connect(func(index: int) -> void:
-		clock_override = clocks[index][0]
-		animation_time = 0.0
+		_start_clock_anim(clocks[index][0])
+		_update_panel()
+		_refresh_hud()
+		queue_redraw())
+	scene.add_child(_clock_select)
+	_settings_box.add_child(scene)
+	# --- 演示 -------------------------------------------------------------
+	var demo := _panel_section("演示")
+	_hover_select = OptionButton.new()
+	_hover_select.add_item("鼠标悬停信息：开启")
+	_hover_select.add_item("鼠标悬停信息：关闭（壁纸模式）")
+	_hover_select.select(0 if hover_info else 1)
+	_hover_select.tooltip_text = "关闭后鼠标扫过人和建筑不再弹出信息卡，适合当壁纸用"
+	_hover_select.item_selected.connect(func(index: int) -> void:
+		hover_info = index == 0
+		_save_display_settings()
+		if not hover_info:
+			pinned = false
+			_follow_entity = {}
+			_hover_dwell = 0.0
+			_set_hovered({})
 		_update_panel()
 		queue_redraw())
-	_settings_box.add_child(_clock_select)
-	_pixel_select = OptionButton.new()
-	_pixel_select.add_item("像素网格：关闭（原画）")
-	_pixel_select.add_item("像素网格：细")
-	_pixel_select.add_item("像素网格：粗")
-	_pixel_select.select(PIXEL_MODES.find(pixel_grid))
-	_pixel_select.item_selected.connect(func(index: int) -> void:
-		pixel_grid = PIXEL_MODES[index]
-		_save_display_settings())
-	_settings_box.add_child(_pixel_select)
+	demo.add_child(_hover_select)
+	_hud_select = OptionButton.new()
+	_hud_select.add_item("常驻时间天气：开启")
+	_hud_select.add_item("常驻时间天气：关闭")
+	_hud_select.select(0 if hud_visible else 1)
+	_hud_select.item_selected.connect(func(index: int) -> void:
+		_set_hud_visible(index == 0))
+	demo.add_child(_hud_select)
+	_sky_clock_select = OptionButton.new()
+	_sky_clock_select.add_item("天际时钟：巨碑")
+	_sky_clock_select.add_item("天际时钟：招牌")
+	_sky_clock_select.add_item("天际时钟：关闭")
+	_sky_clock_select.select(maxi(0, SkyClockScript.MODES.find(sky_clock_mode)))
+	_sky_clock_select.tooltip_text = "将 25×7 像素点阵时钟融入高楼天际线背景，支持雨滴溅射、顶面积雪与雾天融合"
+	_sky_clock_select.item_selected.connect(func(index: int) -> void:
+		set_sky_clock_mode(SkyClockScript.MODES[clampi(index, 0, SkyClockScript.MODES.size() - 1)]))
+	demo.add_child(_sky_clock_select)
+	_vinyl_select = OptionButton.new()
+	_vinyl_select.add_item("像素唱片机：开启")
+	_vinyl_select.add_item("像素唱片机：关闭")
+	_vinyl_select.select(0 if vinyl_enabled else 1)
+	_vinyl_select.tooltip_text = "左上角检测本机媒体播放的黑胶唱片机（随 F2 常驻显隐）"
+	_vinyl_select.item_selected.connect(func(index: int) -> void:
+		set_vinyl_enabled(index == 0))
+	demo.add_child(_vinyl_select)
+	var metro_button := Button.new()
+	metro_button.text = "🚇 地铁立即进站"
+	metro_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	metro_button.add_theme_stylebox_override("normal", _panel_box(Color(1.0, 0.72, 0.42, 0.16), Color(1.0, 0.8, 0.6, 0.42), 6))
+	metro_button.add_theme_stylebox_override("hover", _panel_box(Color(1.0, 0.72, 0.42, 0.26), Color(1.0, 0.86, 0.7, 0.7), 6))
+	metro_button.add_theme_stylebox_override("pressed", _panel_box(Color(1.0, 0.72, 0.42, 0.34), Color(1.0, 0.9, 0.76, 0.8), 6))
+	metro_button.pressed.connect(func() -> void:
+		call_metro_arrival()
+		_update_panel()
+		queue_redraw())
+	demo.add_child(metro_button)
 	var help := Label.new()
-	help.text = "F1 隐藏/显示   F11 全屏   Esc 退出"
-	help.add_theme_color_override("font_color", Color(0.78, 0.8, 0.86))
-	help.add_theme_font_size_override("font_size", 11)
-	_settings_box.add_child(help)
+	help.text = "F1 面板   F2 时钟天气   F11 全屏   Esc 退出"
+	help.add_theme_color_override("font_color", Color(0.72, 0.76, 0.84))
+	help.add_theme_font_size_override("font_size", 15)
+	demo.add_child(help)
+	_settings_box.add_child(demo)
 
 func _build_card() -> void:
 	var layer := CanvasLayer.new()
@@ -438,33 +603,33 @@ func _build_card() -> void:
 	add_child(layer)
 	_card = PanelContainer.new()
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.custom_minimum_size = Vector2(300, 0)
-	var style := _panel_box(Color(0.04, 0.06, 0.11, 0.93), Color(1.0, 0.82, 0.62, 0.28), 10)
-	style.set_content_margin_all(14)
+	_card.custom_minimum_size = Vector2(410, 0)
+	var style := _panel_box(Color(0.04, 0.06, 0.11, 0.93), Color(1.0, 0.82, 0.62, 0.28), 12)
+	style.set_content_margin_all(18)
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	style.shadow_size = 10
 	style.shadow_offset = Vector2(0, 4)
 	_card.add_theme_stylebox_override("panel", style)
 	layer.add_child(_card)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 8)
 	_card.add_child(column)
 	_card_title = Label.new()
-	_card_title.add_theme_font_size_override("font_size", 19)
+	_card_title.add_theme_font_size_override("font_size", 25)
 	_card_title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78))
 	column.add_child(_card_title)
 	_card_subtitle = Label.new()
-	_card_subtitle.add_theme_font_size_override("font_size", 12)
+	_card_subtitle.add_theme_font_size_override("font_size", 17)
 	_card_subtitle.add_theme_color_override("font_color", Color(0.72, 0.76, 0.84))
 	column.add_child(_card_subtitle)
 	column.add_child(HSeparator.new())
 	_card_grid = GridContainer.new()
 	_card_grid.columns = 2
-	_card_grid.add_theme_constant_override("h_separation", 12)
-	_card_grid.add_theme_constant_override("v_separation", 5)
+	_card_grid.add_theme_constant_override("h_separation", 16)
+	_card_grid.add_theme_constant_override("v_separation", 8)
 	column.add_child(_card_grid)
 	_card_hint = Label.new()
-	_card_hint.add_theme_font_size_override("font_size", 11)
+	_card_hint.add_theme_font_size_override("font_size", 15)
 	_card_hint.add_theme_color_override("font_color", Color(0.55, 0.6, 0.68))
 	column.add_child(_card_hint)
 	_card.modulate.a = 0.0
@@ -484,8 +649,17 @@ static func compute_follow_cursor(prev_anchor: Vector2, cur_anchor: Vector2, cur
 
 func _update_hover(delta: float) -> void:
 	if not _card or OS.get_cmdline_user_args().has("--wallpaper"): return
+	if not hover_info:
+		# Wallpaper mode: no pointer cards, no pointer following.
+		if not hovered.is_empty():
+			pinned = false
+			_follow_entity = {}
+			_hover_dwell = 0.0
+			_set_hovered({})
+		if _card.visible: _card.hide()
+		return
 	var view := get_viewport_rect().size
-	var target := _display_rect(view, BACKDROP.get_size(), display_mode)
+	var target := _display_rect_animated(view, BACKDROP.get_size())
 	var scale := target.size / BACKDROP.get_size()
 	var can_warp := pointer_override == null and DisplayServer.get_name() != "headless" and get_window() != null and get_window().has_focus()
 	_follow_break_cd = maxf(0.0, _follow_break_cd - delta)
@@ -596,12 +770,17 @@ func _entity_box(entity: Dictionary) -> Variant:
 	if entity.is_empty(): return null
 	if str(entity.get("kind", "")) == "building":
 		return Buildings.box(int(entity.id))
+	var want_kind := str(entity.get("kind", ""))
+	var want_id := str(entity.get("id", ""))
 	for b in _hit_boxes:
-		if b.kind == entity.kind and b.id == entity.id: return b.rect
+		# Ids are ints for people/vehicles and strings for the scripted actors,
+		# so compare the text form: mixing them in == throws a type error.
+		if str(b.kind) == want_kind and str(b.id) == want_id: return b.rect
 	return null
 
 func _is_hovered(kind: String, id: Variant) -> bool:
-	return not hovered.is_empty() and hovered.kind == kind and hovered.id == id
+	if hovered.is_empty(): return false
+	return str(hovered.kind) == kind and str(hovered.id) == str(id)
 
 func _set_hovered(entity: Dictionary) -> void:
 	hovered = entity
@@ -643,10 +822,10 @@ func _describe(entity: Dictionary) -> Dictionary:
 				"rows": [["状态", state], ["营业时间", "08:00 – 22:00"], ["主理人", Profiles.profile(Cafe.OWNER_ID).name + ("（在吧台）" if Cafe.owner_inside(c) else "")], ["当前顾客", guest_txt], ["建筑与陈设", "古典齿饰挑檐、条纹雨棚、法式窗格与两桌户外遮阳伞"]]}
 		"crowd":
 			for p in crowd.people:
-				if p.id == entity.id: return crowd.describe(p, _is_raining())
+				if str(p.id) == str(entity.id): return crowd.describe(p, _is_raining())
 		"traffic":
 			for v in traffic.vehicles:
-				if v.id == entity.id: return traffic.describe(v)
+				if str(v.id) == str(entity.id): return traffic.describe(v)
 		"bus":
 			return _describe_bus(str(entity.id))
 		"metro":
@@ -656,6 +835,83 @@ func _describe(entity: Dictionary) -> Dictionary:
 				if f.id == entity.id: return Aircraft.describe(f)
 		"building":
 			return Buildings.describe(int(entity.id), now_dict())
+		"pickup":
+			return {"title": "私家车 · 先锋纯电 SUV", "subtitle": "停在路边的临时上下客位，双闪", "rows": [["状态", "等家人上车"], ["司机", "住 3 号楼的邻居"], ["路线", "接上人回南山"]]}
+		"dog_walker":
+			return {"title": "遛狗的邻居", "subtitle": "沿着海边步道来回走", "rows": [["狗", "柴犬，叫豆豆"], ["路线", "公园到公交站"], ["雨天", "照常出门，撑一把小伞"]]}
+		"bike_share":
+			return {"title": "共享单车停放区", "subtitle": "近侧人行道 · 白线以内",
+				"rows": [["可用", "3 辆暖黄单车 · 2 辆青绿单车 · 2 辆天蓝单车"], ["小毛病", "最左边那辆链条掉了，别扫"], ["规矩", "只能停在白线以内"]]}
+		"bike_share_metro":
+			return {"title": "地铁口单车停放区", "subtitle": "华新站出入口旁 · 通勤接驳",
+				"rows": [["已停放", "%d / %d 辆" % [StreetFurniture.metro_parked_count(), StreetFurniture.METRO_BIKE_COUNT]], ["规律", "早晚高峰骑车换乘地铁的人最多"], ["规矩", "停进白线再落锁"]]}
+		"kiosk":
+			return {"title": "便利店 · 24 小时", "subtitle": "近侧人行道 · 玻璃门上贴着「今日新品」",
+				"rows": [["店主", "换班的时候才出来抽根烟"], ["卖什么", "冰水、关东煮、充电宝"], ["门口", "两箱汽水摞着卖，第二箱五折"]]}
+		"promenade_bench":
+			return {"title": "海边长椅", "subtitle": "面朝深圳湾海面，看潮起潮落，吹着海风",
+				"rows": [["常客", "看海的市民和散步的老人"], ["风景", "对岸香港米埔与海湾天际线"], ["提醒", "海风轻抚，请勿攀爬栏杆"]]}
+		"vending":
+			return {"title": "自动售货机", "subtitle": "海边步道 · 灯还亮着",
+				"rows": [["货道", "第三排的乌龙茶卖完了"], ["出货口", "有人落了枚硬币没拿"], ["时间", "下雨天会多卖两瓶热饮"]]}
+		"warm_bee":
+			return {"title": "暖蜂驿站", "subtitle": "户外劳动者爱心驿站 · 深圳福田",
+				"rows": [["状态", "开放中 · 空调 26℃" if _hour_float() >= 6.0 and _hour_float() < 23.0 else "夜间已落卷帘门"], ["服务", "免费饮水、微波炉、手机充电"], ["常客", "外卖骑手、环卫工人、快递小哥"]]}
+		"battery_cabinet":
+			return {"title": "外卖电动车换电柜", "subtitle": "近侧人行道 · 24 小时自助换电",
+				"rows": [["满电仓位", "5 / 8 格可用"], ["节奏", "早午晚高峰 30 秒极速换电"], ["状态", "绿灯满电 · 琥珀灯充电中"]]}
+		"breakfast_cart":
+			return {"title": "广式肠粉 · 豆浆早餐车", "subtitle": "华新地铁口旁 · 06:00–09:30 出摊",
+				"rows": [["招牌", "鸡蛋瘦肉肠、现磨豆浆、糯米鸡"], ["老板娘", "凌晨三点起床磨米浆"], ["状态", "热气腾腾营业中" if _hour_float() >= 6.0 and _hour_float() < 9.6 else "已收档拉下卷帘"]]}
+		"dessert_cart":
+			return {"title": "老字号糖水小推车", "subtitle": "近侧人行道 · 18:00–23:30 夜经济",
+				"rows": [["招牌", "杨枝甘露、陈皮红豆沙、龟苓膏"], ["氛围", "檐下四盏暖黄小灯笼"], ["规律", "下雨天提前收摊"]]}
+		"smart_pole":
+			return {"title": "深圳智慧灯杆", "subtitle": "福田多功能智能灯杆 · 5G + 环境屏",
+				"rows": [["功能", "LED 照明、微气象监测、5G 微基站"], ["状态", "在线运行 · 实时回传温湿度"], ["细节", "夜间随日落自动亮灯"]]}
+		"control_room":
+			return {"title": "华新站综合车控调度室", "subtitle": "地铁地下神经中枢 · 24 小时微光常亮",
+				"rows": [["监控系统", "3×3 CCTV 闭路电视微缩屏实时巡视全站客流"],
+					["设备", "综合后备盘（IBP）、行车信号控制台、紧急对讲"],
+					["值守", "值班站长与调度员全天候在岗"]]}
+		"food_street":
+			return {"title": "华强北深铁连廊 · 地下便民食街", "subtitle": "深圳标志性地下城商业 · 连城新天地风貌",
+				"rows": [["特色美食", "老字号潮汕鲜牛肉丸 · 广式明炉烧腊 · 港式丝袜奶茶"],
+					["市井烟火", "暖黄发光招牌、高汤热汽袅袅、通勤白领简餐"],
+					["连通", "地下无缝串联华新地铁枢纽与华强北商业街区"]]}
+		"art_atrium":
+			return {"title": "中央下沉艺术光庭 · 拓荒牛浮雕墙", "subtitle": "地下文化休憩大厅 · 原木层叠大坐阶",
+				"rows": [["艺术图腾", "「深圳特区精神 · 拓荒牛」巨幅锻铜浮雕墙"],
+					["空间", "顶部透光天井光柱倾泻，龟背竹室内绿植池环绕"],
+					["日常", "市民捧着外带咖啡在阶梯上小憩打卡"]]}
+		"smart_library":
+			return {"title": "深铁 24h 智慧书吧 & 极客微橱窗", "subtitle": "深圳“图书馆之城”地下驿站 · 华强北极客基因",
+				"rows": [["智慧书吧", "暖白通透玻璃书房 · 支持全市自助借还书"],
+					["极客盲盒", "电子元器件与极客潮玩文创自动贩卖机"],
+					["特色", "深夜为加班通勤者点亮一盏阅读微光"]]}
+		"line7_platform":
+			return {"title": "深圳地铁 7 号线深埋换乘站台", "subtitle": "地下三层深埋轨行区 · 标识色：深蓝",
+				"rows": [["运行区段", "西丽湖 ⇄ 太安（途经华强北、车公庙、皇岗口岸）"],
+					["换乘", "通过双向扶梯与上方 3 号线实行错峰换乘"],
+					["设施", "全高全封闭屏蔽门 · 抛光石材地砖清晰倒影"]]}
+		"deng_billboard":
+			return {"title": "邓小平巨幅宣传画", "subtitle": "深圳地标 · 荔枝公园大剧院旁 · 见证特区奇迹",
+				"rows": [["题词", "坚持党的基本路线一百年不动摇"], ["历史", "始立于 1992 年 · 2004 第四版真实画作还原"], ["眼前", "深南中路荔枝公园广场，正对大剧院与地王大厦天际线"]]}
+		"coastal_bird_deck":
+			return {"title": "深圳湾水上观鸟栈台", "subtitle": "海边生态木栈台 · 面朝红树林湿地",
+				"rows": [["今日记录", "黑脸琵鹭 3 只 · 白鹭 12 只"], ["设施", "防腐木错层栈道 · 配备高倍单筒观鸟镜"], ["生态", "近赏红树秋茄湿地，候鸟在浅滩觅食"]]}
+		"bird_deck":
+			return {"title": "深圳湾水上观鸟栈台", "subtitle": "海边生态木栈台 · 面朝红树林湿地",
+				"rows": [["今日记录", "黑脸琵鹭 3 只 · 白鹭 12 只"], ["设施", "防腐木错层栈道 · 配备高倍单筒观鸟镜"], ["生态", "近赏红树秋茄湿地，候鸟在浅滩觅食"]]}
+		"water_lifebuoy":
+			return {"title": "直饮水机 & 救生圈架", "subtitle": "深圳湾公园标准便民设施",
+				"rows": [["直饮水", "已过滤可直饮 · 今日取水 120 次"], ["安全", "配备橙白反光救生圈"], ["维护", "市政巡检正常"]]}
+		"chess_table":
+			return {"title": "树下象棋摊", "subtitle": "海边步道 · 14:00–18:00 晴天开局",
+				"rows": [["局势", "红方将军 · 围观支招中"], ["战绩", "今天 3 胜 2 负"], ["规矩", "落子无悔，下雨自动散场"]]}
+		"dropoff":
+			return {"title": "网约车 · 极速先锋轿跑", "subtitle": "刚在路口靠边停下，乘客下车",
+				"rows": [["状态", "临时停靠，双闪已开"], ["司机", "等你关车门"], ["下一程", "回科技园"]]}
 		"bbq_cart":
 			return bbq.describe_cart(clock_seconds())
 		"bbq_boss":
@@ -672,7 +928,7 @@ func _describe_bus(vehicle: String) -> Dictionary:
 		if person.state == "onboard" and person.vehicle == vehicle: aboard += 1
 	var load := aboard + int(clampf(Traffic.density(_hour_float()) * 2.2, 4.0, 40.0))
 	var headway := int(Schedule.headway(vehicle, Transit.clock) / 60.0)
-	return {"title": "3 路公交 · 比亚迪纯电动", "subtitle": "开往%s" % ("华强北、东门方向" if vehicle == "near_bus" else "福田中心区、香蜜湖方向"),
+	return {"title": "3 路公交 · 纯电双门客车", "subtitle": "开往%s" % ("华强北、东门方向" if vehicle == "near_bus" else "福田中心区、香蜜湖方向"),
 		"rows": [["状态", status], ["车上", "约 %d 人%s" % [load, "，很挤" if load > 30 else ""]], ["发车间隔", "约 %d 分钟" % headway], ["车牌", "粤B·D%04dx" % (1234 if vehicle == "near_bus" else 6789)]]}
 
 func _describe_metro() -> Dictionary:
@@ -692,16 +948,16 @@ func _fill_card_info(info: Dictionary) -> void:
 		for row in rows:
 			var name_label := Label.new()
 			name_label.text = str(row[0])
-			name_label.add_theme_font_size_override("font_size", 13)
+			name_label.add_theme_font_size_override("font_size", 17)
 			name_label.add_theme_color_override("font_color", Color(0.62, 0.68, 0.78))
 			name_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			_card_grid.add_child(name_label)
 			var value := Label.new()
-			value.add_theme_font_size_override("font_size", 14)
+			value.add_theme_font_size_override("font_size", 18)
 			var highlight := str(row[0]) in ["接下来", "目的地", "任务"]
 			value.add_theme_color_override("font_color", Color(1.0, 0.6, 0.42) if highlight else Color(0.94, 0.92, 0.88))
 			value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			value.custom_minimum_size = Vector2(240, 0)
+			value.custom_minimum_size = Vector2(300, 0)
 			_card_grid.add_child(value)
 	var values := _card_grid.get_children().filter(func(c): return not c.is_queued_for_deletion())
 	for i in range(rows.size()):
@@ -714,16 +970,18 @@ func _panel_box(fill: Color, border: Color, radius := 6) -> StyleBoxFlat:
 	box.border_color = border
 	box.set_border_width_all(1)
 	box.set_corner_radius_all(radius)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
-	box.content_margin_top = 5
-	box.content_margin_bottom = 5
+	box.content_margin_left = 12
+	box.content_margin_right = 12
+	box.content_margin_top = 8
+	box.content_margin_bottom = 8
 	box.anti_aliasing = true
 	return box
 
 func _panel_theme() -> Theme:
 	# Match the dark translucent panel instead of Godot's stock grey widgets.
 	var theme := Theme.new()
+	if _ui_font:
+		theme.default_font = _ui_font
 	var text := Color(0.93, 0.9, 0.86)
 	var muted := Color(1, 1, 1, 0.07)
 	for type in ["OptionButton", "Button"]:
@@ -736,17 +994,154 @@ func _panel_theme() -> Theme:
 		theme.set_color("font_hover_color", type, Color.WHITE)
 		theme.set_color("font_pressed_color", type, Color.WHITE)
 		theme.set_color("font_focus_color", type, text)
-		theme.set_font_size("font_size", type, 14)
+		theme.set_font_size("font_size", type, 18)
 	var popup := _panel_box(Color(0.05, 0.07, 0.12, 0.97), Color(1, 1, 1, 0.12), 8)
 	popup.set_content_margin_all(6)
 	theme.set_stylebox("panel", "PopupMenu", popup)
 	theme.set_stylebox("hover", "PopupMenu", _panel_box(Color(1.0, 0.75, 0.55, 0.16), Color(0, 0, 0, 0), 4))
 	theme.set_color("font_color", "PopupMenu", text)
 	theme.set_color("font_hover_color", "PopupMenu", Color.WHITE)
-	theme.set_font_size("font_size", "PopupMenu", 14)
-	theme.set_constant("v_separation", "PopupMenu", 8)
+	theme.set_font_size("font_size", "PopupMenu", 18)
+	theme.set_constant("v_separation", "PopupMenu", 12)
 	theme.set_constant("separation", "VBoxContainer", 8)
 	return theme
+
+func _sync_panel_scroll_height() -> void:
+	if not _settings_scroll or not _settings_box:
+		return
+	if not _settings_box.visible:
+		_settings_scroll.custom_minimum_size.y = 0
+		_position_vinyl(false)
+		return
+	var view := get_viewport_rect().size
+	var shown := _display_rect_animated(view, BACKDROP.get_size())
+	var art_bottom := minf(view.y, shown.end.y)
+	var vinyl_reserve := 110.0 if (vinyl_enabled and hud_visible) else 0.0
+	var max_h := clampf(minf(view.y - 190.0 - vinyl_reserve, art_bottom - 190.0 - vinyl_reserve), 110.0, 520.0)
+	_settings_scroll.custom_minimum_size.y = max_h
+	_position_vinyl(false)
+
+func set_vinyl_enabled(on: bool) -> void:
+	vinyl_enabled = on
+	if _vinyl_select:
+		_vinyl_select.select(0 if vinyl_enabled else 1)
+	_save_display_settings()
+	_sync_panel_scroll_height()
+	_position_vinyl(true)
+
+func _position_vinyl(animated: bool = false) -> void:
+	if not _vinyl:
+		return
+	var show_vinyl := hud_visible and vinyl_enabled
+	_vinyl.visible = show_vinyl
+	if not show_vinyl:
+		return
+	var view := get_viewport_rect().size
+	var sc := SkyHudScript.compute_scale(view)
+	_vinyl.set_ui_scale(sc)
+	var shown := _display_rect_animated(view, BACKDROP.get_size())
+	var y_max := minf(view.y, shown.end.y) - 12.0
+	var target_y := 16.0
+	if panel_visible and _panel and _panel.visible:
+		target_y = _panel.position.y + _panel.size.y + 12.0
+	var full_h := roundf(VinylPlayerScript.BASE_H * sc)
+	var use_mini := (target_y + full_h > y_max) and (panel_visible and _panel and _panel.visible)
+	_vinyl.set_mini_mode(use_mini)
+	target_y = minf(target_y, maxf(16.0, y_max - _vinyl.size.y))
+	if animated:
+		if _vinyl_tween: _vinyl_tween.kill()
+		_vinyl_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_vinyl_tween.tween_property(_vinyl, "position", Vector2(16.0, target_y), 0.22)
+	else:
+		_vinyl.position = Vector2(16.0, target_y)
+
+func _exit_tree() -> void:
+	if _now_playing:
+		_now_playing.stop()
+
+func _build_sky_hud() -> void:
+	_hud = SkyHudScript.new()
+	_hud.build(self, _ui_font, get_viewport_rect().size)
+
+func _sky_band_height() -> float:
+	if display_mode != "panorama":
+		return -1.0
+	var view := get_viewport_rect().size
+	var shown := _display_rect(view, BACKDROP.get_size(), display_mode)
+	return shown.position.y
+
+func _on_viewport_size_changed() -> void:
+	_sync_panel_scroll_height()
+	if _hud:
+		_hud.rescale(get_viewport_rect().size, _sky_band_height())
+		_refresh_hud()
+
+func _refresh_hud() -> void:
+	if not _hud:
+		return
+	var demo_now := now_dict()
+	var sun := Env.sun(demo_now)
+	var sun_elev := float(sun.get("elevation", 20.0))
+	var daylight := Env.daylight(sun_elev)
+	var w_code := weather_override if weather_override >= 0 else (int(weather.code) if not weather.is_empty() else -1)
+	var w_name := _weather_name(w_code) if w_code >= 0 else ""
+	var view := get_viewport_rect().size
+	var base_sz := BACKDROP.get_size()
+	var shown := _display_rect_animated(view, base_sz)
+	var sc_layout := SkyClockScript.layout(sky_clock_mode, view, shown, base_sz)
+	_hud.rescale(view, _sky_band_height())
+	_hud.refresh({
+		"visible": hud_visible,
+		"hide_clock": bool(sc_layout.get("hud_hide_clock", false)),
+		"hour": int(demo_now.hour),
+		"minute": int(demo_now.minute),
+		"second": int(demo_now.second),
+		"demo": clock_override >= 0.0 or weather_override >= 0,
+		"weather_code": w_code,
+		"weather_name": w_name,
+		"weather_demo": weather_override >= 0,
+		"temp": float(weather.get("temperature", 0.0)),
+		"temp_known": not weather.is_empty() and weather_override < 0,
+		"weather_status": weather_status,
+		"daylight": daylight,
+		"sun_elevation": sun_elev,
+		"display_mode": display_mode,
+	})
+
+func set_sky_clock_mode(mode: String) -> void:
+	var m := mode if mode in SkyClockScript.MODES else "monolith"
+	sky_clock_mode = m
+	if _sky_clock_select:
+		_sky_clock_select.select(maxi(0, SkyClockScript.MODES.find(sky_clock_mode)))
+	_save_display_settings()
+	_refresh_hud()
+	queue_redraw()
+
+func _set_hud_visible(shown: bool) -> void:
+	hud_visible = shown
+	if _hud_select:
+		_hud_select.select(0 if hud_visible else 1)
+	_save_display_settings()
+	_refresh_hud()
+	_sync_panel_scroll_height()
+	_position_vinyl(true)
+
+func set_chrome_visible(shown: bool, animated: bool = false) -> void:
+	hud_visible = shown
+	if _hud_select:
+		_hud_select.select(0 if hud_visible else 1)
+	_refresh_hud()
+	if animated:
+		_set_panel_visible(shown)
+		return
+	if _panel_tween:
+		_panel_tween.kill()
+	panel_visible = shown
+	if _panel:
+		_panel.modulate.a = 1.0 if shown else 0.0
+		_panel.position.y = 16.0
+		_panel.visible = shown
+	_position_vinyl(false)
 
 func _set_panel_visible(shown: bool) -> void:
 	panel_visible = shown
@@ -754,23 +1149,40 @@ func _set_panel_visible(shown: bool) -> void:
 	_panel.visible = true
 	_panel_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_panel_tween.tween_property(_panel, "modulate:a", 1.0 if shown else 0.0, 0.22)
-	_panel_tween.parallel().tween_property(_panel, "position:y", 18.0 if shown else 8.0, 0.22)
+	_position_vinyl(true)
+	_panel_tween.parallel().tween_property(_panel, "position:y", 16.0 if shown else 8.0, 0.22)
 	if not shown: _panel_tween.tween_callback(_panel.hide)
 
 func _process(delta: float) -> void:
 	elapsed += delta
 	animation_time += delta
+	# Eased setting transitions (see the display/clock/grid state above).
+	if _display_anim < 1.0: _display_anim = minf(1.0, _display_anim + delta / DISPLAY_ANIM_TIME)
+	if _clock_anim < 1.0: _clock_anim = minf(1.0, _clock_anim + delta / CLOCK_ANIM_TIME)
+	if _people_fade < 1.0: _people_fade = minf(1.0, _people_fade + delta / 0.2)
 	Transit.clock = clock_seconds()
+	Transit.advance_metro_call(delta)
 	_station_light = move_toward(_station_light, 1.0 if _station_open() else 0.0, delta / 4.0)
 	_escalator_time += delta * _station_light
 	residents.station_shift = _current_station_shift()
+	# Tell the crowd where the open doors will be, so boarders walk to the right spot.
+	var door_width := float(BACKDROP.get_width())
+	crowd.bus_door_near_x = _bus_x(Transit.phase("near_bus", animation_time), door_width, true) + 170.0 * 0.59
+	crowd.bus_door_far_x = _bus_x(Transit.phase("far_bus", animation_time), door_width, false) + 160.0 * 0.41
+	if _now_playing and _vinyl and _vinyl.visible:
+		_vinyl.update_snapshot(_now_playing.snapshot())
 	var hour := _hour_float()
+	var drop_s := _dropoff_state(door_width)
+	var drop_open: bool = float(drop_s.get("door", 0.0)) >= 0.5
+	if drop_open and not _last_dropoff_open:
+		crowd.spawn_rideshare(hour, residents.station_shift, float(drop_s.car_x) + DROPOFF_DOOR_DX)
+	_last_dropoff_open = drop_open
 	residents.step(delta, animation_time, _is_raining(), int(hour))
 	traffic.step(delta, hour, BACKDROP.get_width(), _traffic_obstacles())
 	crowd.step(delta, hour, BACKDROP.get_width(), [StationRoutes.access_x(true, residents.station_shift)], _is_raining(),
 		{"shift": residents.station_shift, "far_x": CAFE_DOOR_X, "cafe_open": Cafe.is_open(clock_seconds()), "open": _station_open()}, animation_time)
 	var v_rect := get_viewport_rect().size
-	var shown_rect := _display_rect(v_rect, BACKDROP.get_size(), display_mode)
+	var shown_rect := _display_rect_animated(v_rect, BACKDROP.get_size())
 	var vis_sc := shown_rect.size.x / BACKDROP.get_size().x
 	var vis_l := maxf(0.0, -shown_rect.position.x / vis_sc) if vis_sc > 0.0 else 0.0
 	var vis_r := minf(float(BACKDROP.get_width()), (v_rect.x - shown_rect.position.x) / vis_sc) if vis_sc > 0.0 else float(BACKDROP.get_width())
@@ -794,6 +1206,7 @@ func _process(delta: float) -> void:
 	if elapsed >= 1.0:
 		elapsed = 0.0
 		_update_panel()
+		_refresh_hud()
 		queue_redraw()
 
 var draw_usec := 0   # CPU time of the last _draw (performance checks)
@@ -804,7 +1217,7 @@ func _draw() -> void:
 	_phone_glows.clear()
 	var size := get_viewport_rect().size
 	var image_size := BACKDROP.get_size()
-	var target := _display_rect(size, image_size, display_mode)
+	var target := _display_rect_animated(size, image_size)
 	if _backdrop: _update_environment()
 	draw_set_transform(target.position, 0.0, target.size / image_size)
 	_px_scale_vec = target.size / image_size
@@ -816,8 +1229,11 @@ func _draw() -> void:
 			var br := b_rect as Rect2
 			var pulse := 0.75 + 0.25 * sin(animation_time * 3.8)
 			draw_rect(br.grow(1.2), Color(1.0, 0.84, 0.56, 0.42 * pulse), false, 1.2)
-	# 1. Sky aircraft & road surface markings
+	# 0. Fit-mode underground B3-B5 cutaway (strictly 0 draw area in panorama/fill/sky!)
+	Underground.draw_cutaway(self, _screen_font, animation_time, _station_light, size, target, image_size)
+	# 1. Sky aircraft, migratory birds & road surface markings
 	_draw_aircraft()
+	StreetFurniture.draw_migratory_birds(self, animation_time, _hour_float(), weather_weights.rain)
 	_draw_road_edges(image_size.x)
 	_draw_bus_bays()
 	# 2. Underground station cutaway (y = 564..724) + escalators BEFORE ground slab & entrance pavilion!
@@ -834,22 +1250,29 @@ func _draw() -> void:
 	_draw_ground_slab(image_size.x, _current_station_shift())
 	# 4. Far-shore park (y = 362..446): water -> shore & railing -> 3D trees -> fenced court & picnics
 	var view := get_viewport_rect().size
-	var shown := _display_rect(view, BACKDROP.get_size(), display_mode)
+	var shown := _display_rect_animated(view, BACKDROP.get_size())
 	var park_x0 := maxf(0.0, (-shown.position / (shown.size / BACKDROP.get_size())).x - 40.0)
 	var park_x1 := minf(image_size.x, ((view - shown.position) / (shown.size / BACKDROP.get_size())).x + 40.0)
 	var vis_right := minf(image_size.x, ((view - shown.position) / (shown.size / BACKDROP.get_size())).x)
-	Park.draw_park(self, _screen_font, animation_time, env.get("lamps", 0.0), park_x0, park_x1, _hour_float(), weather_weights.snow)
-	# 5. Far promenade sidewalk (y = 446..480): shelter, café, Y-sorted walkers, BBQ, THEN curbside flowerbeds!
-	_draw_promenade_people()
-	bbq.draw(self, _screen_font, clock_seconds(), animation_time, vis_right, CROWD_SHEETS, CROWD_STAND, _hit_boxes, _phone_glows)
+	Park.draw_park(self, _screen_font, animation_time, env.get("lamps", 0.0), park_x0, park_x1, _hour_float(), weather_weights.snow, weather_weights.rain)
+	for box in Park.park_hit_boxes(_hour_float()):
+		_hit_boxes.append(box)
+	if Park.dog_walker_visible(_hour_float()):
+		var dog_walk := Park.dog_walker_anchor(animation_time)
+		if dog_walk.x > -20.0 and dog_walk.x < vis_right:
+			_hit_boxes.append({"kind": "dog_walker", "id": "dog_walker", "rect": Rect2(dog_walk.x - 16.0, dog_walk.y - 30.0, 34.0, 31.0)})
+	# 5. Far promenade sidewalk (y = 446..480): shelter, café, BBQ cart, Y-sorted walkers, THEN curbside flowerbeds!
+	_draw_promenade_people(vis_right)
 	StreetDetails.draw_far_curb_planters(self, animation_time)
-	# 6. Surface road traffic, 3D wheels & dust/wind VFX (y = 481..535)
+	# 6. Surface road traffic, median barrier, 3D wheels & dust/wind VFX (y = 481..535),
+	#    strictly BEHIND the near-sidewalk subway entrance pavilion & bus shelter!
 	_draw_traffic(image_size)
-	# 7. Passersby walking behind the subway entrance pavilion (never across its sealed glass wall!),
-	#    followed by the opaque subway pavilion, open-doorway portal walkers, curbside flowerbeds & bus shelter
+	# 7. Passersby walking behind the subway entrance pavilion, then the subway pavilion,
+	#    near-sidewalk furniture, planters & bus shelter.
 	_draw_near_sidewalk_people(true)
-	_draw_foreground()
-	# 8. Near sidewalk pedestrians Y-sorted cleanly in front of curbside flowerbeds & bus shelter
+	_draw_subway_pavilion()
+	_draw_near_curb_furniture()
+	# 8. Near sidewalk pedestrians, cyclists & rideshare alighting passenger Y-sorted cleanly in front.
 	_draw_near_sidewalk_people(false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_usec = Time.get_ticks_usec() - draw_start
@@ -914,16 +1337,15 @@ func _sync_weather_effects() -> void:
 	if not is_processing(): _blend_weather(INF)
 	var code := _visual_weather_code()
 	var material := _weather.material as ShaderMaterial
-	var target := _display_rect(get_viewport_rect().size, BACKDROP.get_size(), display_mode)
+	var target := _display_rect_animated(get_viewport_rect().size, BACKDROP.get_size())
 	material.set_shader_parameter(&"scene_origin", target.position)
 	material.set_shader_parameter(&"scene_scale", target.size / BACKDROP.get_size())
 	material.set_shader_parameter(&"time", animation_time)
 	material.set_shader_parameter(&"rain", weather_weights.rain)
 	material.set_shader_parameter(&"snow", weather_weights.snow)
 	material.set_shader_parameter(&"fog", weather_weights.fog)
-	material.set_shader_parameter(&"rain_density", 0.22 if code in [51, 53, 55, 56, 57] else (0.4 if code in [61, 63, 80, 81] else 0.6))
-	var wind_kmh: float = float(weather.get("wind", 10.0)) if weather_override < 0 else 12.0
-	material.set_shader_parameter(&"wind", clampf(wind_kmh / 60.0, 0.05, 0.45))
+	material.set_shader_parameter(&"rain_density", weather_weights.get("rain_density", 0.4))
+	material.set_shader_parameter(&"wind", weather_weights.get("wind", 0.2))
 	# Nothing falls under the two shelter roofs.
 	material.set_shader_parameter(&"shelter_a", Vector4(990, 476, 1180, 557))
 	material.set_shader_parameter(&"shelter_b", Vector4(Residents.FAR_SHELTER_X, FAR_SHELTER_TOP + 2.0, Residents.FAR_SHELTER_X + 148.0, 481))
@@ -932,12 +1354,17 @@ func _sync_weather_effects() -> void:
 
 func _weather_targets() -> Dictionary:
 	var code := _visual_weather_code()
+	var target_density := 0.22 if code in [51, 53, 55, 56, 57] else (0.4 if code in [61, 63, 80, 81] else 0.6)
+	var wind_kmh: float = float(weather.get("wind", 10.0)) if weather_override < 0 else 12.0
+	var target_wind := clampf(wind_kmh / 60.0, 0.05, 0.45)
 	return {
 		"rain": 1.0 if _is_raining() else 0.0,
 		"snow": 1.0 if _is_snowing() else 0.0,
 		"fog": 1.0 if code in [45, 48] else 0.0,
 		"clouds": 1.0 if code in [1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99] else 0.0,
 		"overcast": 1.0 if _is_raining() or _is_snowing() or code in [3, 45, 48] else 0.0,
+		"wind": target_wind,
+		"rain_density": target_density,
 	}
 
 func _blend_weather(delta: float) -> void:
@@ -989,7 +1416,7 @@ func _draw_platform_glass(width: float) -> void:
 const FAR_SHELTER_TOP := 413.0
 const FAR_WALK_Y := 473.0
 
-func _draw_promenade_people() -> void:
+func _draw_promenade_people(vis_right: float) -> void:
 	# Waterfront bus shelter (bottom y = 475, bench at y = 471.5)
 	var x: float = Residents.FAR_SHELTER_X
 	draw_rect(Rect2(x + 14, FAR_SHELTER_TOP + 10, 118, 50), Color(0.26, 0.43, 0.48, 0.10))
@@ -1008,6 +1435,16 @@ func _draw_promenade_people() -> void:
 		_hit_boxes.append({"kind": "crowd", "id": ig.id, "rect": Rect2(float(ig.x) - 6.0, Cafe.FLOOR - 22.0, 12.0, 21.0)})
 	_draw_cafe_terrace_guests()
 	var owner_pose := Cafe.owner_pose(clock)
+	# Promenade benches face Shenzhen Bay sea (seen from behind using SHELTER_BACK_ART)
+	var p_hour := _hour_float()
+	var p_rain := float(weather_weights.rain)
+	StreetFurniture.draw_far_promenade(self, _screen_font, SHELTER_BACK_ART, animation_time, p_hour, p_rain)
+	for box in StreetFurniture.far_hit_boxes(p_hour, p_rain):
+		_hit_boxes.append(box)
+	# The BBQ tricycle parks at the promenade kerb (y ~= 471.5) while its owner
+	# unloads. Draw it BEFORE the Y-sorted walkers: a pedestrian closer to the
+	# camera must cover the cart, never the other way round.
+	bbq.draw(self, _screen_font, clock, animation_time, vis_right, CROWD_SHEETS, CROWD_STAND, _hit_boxes, _phone_glows)
 	# Collect & Y-sort all promenade walkers so depth overlaps are 100% consistent
 	var actors: Array = []
 	for person in residents.people:
@@ -1022,8 +1459,8 @@ func _draw_promenade_people() -> void:
 		py = _crossing_y(person, py, 492.0)
 		actors.append({"y": py, "type": "res", "p": person})
 	for cp in crowd.people:
-		if not cp.promenade or cp.stage not in ["walk", "wait_bus"]: continue
-		var cy := FAR_WALK_Y - 1.4 if cp.stage == "wait_bus" else (FAR_WALK_Y - 0.6 + float(int(cp.lane)) * 0.7)
+		if not cp.promenade or cp.stage not in ["walk", "wait_bus", "missed_bus"]: continue
+		var cy := FAR_WALK_Y - 1.4 if cp.stage in ["wait_bus", "missed_bus"] else (FAR_WALK_Y - 0.6 + float(int(cp.lane)) * 0.7)
 		actors.append({"y": cy, "type": "crowd", "p": cp})
 	actors.sort_custom(func(a, b): return float(a.y) < float(b.y))
 	for item in actors:
@@ -1036,9 +1473,15 @@ func _draw_promenade_people() -> void:
 			var pos := Vector2(float(cp.x), float(item.y))
 			var alpha := 1.0
 			if cp.trip == "from_metro": alpha = clampf(absf(float(cp.x) - float(cp.spawn_x)) / 14.0, 0.0, 1.0)
-			_draw_crowd_person(cp, pos, 0.78, alpha, cp.stage == "wait_bus")
+			_draw_crowd_person(cp, pos, 0.78, alpha, cp.stage != "walk")
 			if _is_raining() and cp.umbrella and alpha > 0.5 and cp.stage != "wait_bus":
 				_draw_umbrella(pos + Vector2(0, -34 * 0.78), 0.78, cp.id, 1.0)
+			if cp.stage == "wait_bus":
+				var w_mode: String = ["book", "phone", "book"][int(cp.seed) % 3]
+				var w_glow := ActorPoses.draw_waiting_prop(self, pos, 0.78, int(cp.id), w_mode, animation_time, Transit.bus_arrival_for("far_bus", animation_time) <= 6, int(cp.dir))
+				if w_glow != Vector2.ZERO: _phone_glows.append(w_glow)
+			if cp.stage == "missed_bus":
+				ActorPoses.draw_missed_mood(self, pos, 0.78, int(cp.id), float(cp.get("mood_t", 0.0)))
 
 const GLASS_BARISTA_X := 900.0
 
@@ -1138,21 +1581,35 @@ func _draw_near_sidewalk_people(behind_pavilion: bool = false) -> void:
 		if person.platform or person.promenade or person.state in ["onboard", "car_onboard"]: continue
 		if person.state in StationRoutes.ESCALATOR_STATES or person.state in StationRoutes.INSIDE_STATES: continue
 		var uses_door: bool = person.state in ["approach_metro", "metro_fold_umbrella"]
-		if _is_behind_subway_pavilion(float(person.x), uses_door, shift) != behind_pavilion: continue
 		var base_y := 549.5 if person.state in ["wait_bus", "shelter", "stand_up", "fold_umbrella", "look_board"] else (551.8 + float(int(person.id) % 3) * 1.1)
 		var door_y := 480.0 if person.state in ["car_boarding", "car_exit"] else 515.0
-		items.append({"y": _crossing_y(person, base_y, door_y), "kind": "res", "p": person})
+		var draw_y := _crossing_y(person, base_y, door_y)
+		if person.state in CROSSING_STATES:
+			# Once the feet clear the curb the person is inside the bus body: draw them
+			# under the traffic layer so the bus (and the shelter panel) occlude them
+			# instead of showing someone climbing up in front of the stop screen.
+			if (draw_y < CROSSING_DEPTH_Y) != behind_pavilion: continue
+		elif _is_behind_subway_pavilion(float(person.x), uses_door, shift) != behind_pavilion:
+			continue
+		items.append({"y": draw_y, "kind": "res", "p": person})
 	for cp in crowd.people:
 		if cp.promenade: continue
-		if cp.stage in ["walk", "wait_bus"]:
+		if cp.stage in ["walk", "wait_bus", "missed_bus"]:
 			var uses_c_door: bool = bool(cp.boards) or str(cp.trip) == "from_metro"
 			if _is_behind_subway_pavilion(float(cp.x), uses_c_door, shift) != behind_pavilion: continue
-			var cy := 549.6 if cp.stage == "wait_bus" else (551.8 + float(int(cp.lane)) * 1.1)
+			var cy := 551.8 + float(int(cp.lane)) * 1.1
 			items.append({"y": cy, "kind": "crowd_walk", "p": cp})
-		elif not behind_pavilion and cp.stage in ["board_bus", "alight_bus"]:
+		elif not behind_pavilion and cp.stage in ["bike_ride", "bike_park"]:
+			items.append({"y": StreetFurniture.BIKE_FOOT_Y + 1.2, "kind": "crowd_bike", "p": cp})
+		elif not behind_pavilion and cp.stage == "alight_car":
+			var ac_y := 551.8 + float(int(cp.lane)) * 1.1
+			items.append({"y": ac_y, "kind": "crowd_alight_car", "p": cp})
+		elif cp.stage in ["board_bus", "alight_bus"]:
 			var t := clampf(float(cp.get("board_t", 0.0)), 0.0, 1.0)
 			var stand_y := 551.8 + float(int(cp.lane)) * 1.1
-			var by := lerpf(stand_y, 515.0, smoothstep(0.0, 0.55, t)) - 2.5 * smoothstep(0.4, 0.65, t)
+			# Step into the doorway: a small lift plus a shrink-and-fade, so the
+			# boarder slips inside the bus instead of climbing over the stop screen.
+			var by := stand_y - 3.0 * smoothstep(0.18, 0.72, t)
 			items.append({"y": by, "kind": "crowd_bus", "p": cp, "t": t})
 	items.sort_custom(func(a, b): return float(a.y) < float(b.y))
 	for it in items:
@@ -1167,17 +1624,30 @@ func _draw_near_sidewalk_people(behind_pavilion: bool = false) -> void:
 			var alpha := 1.0
 			if cp.trip == "to_metro" and not cp.boards: alpha = clampf(absf(float(cp.x) - float(cp.target)) / 14.0, 0.0, 1.0)
 			var rec_hit := (not behind_pavilion) or float(cp.x) >= 335.0 + shift
-			_draw_crowd_person(cp, pos, 1.0, alpha, cp.stage == "wait_bus", rec_hit)
+			_draw_crowd_person(cp, pos, 1.0, alpha, cp.stage != "walk", rec_hit)
 			if _is_raining() and cp.umbrella and alpha > 0.5 and cp.stage != "wait_bus":
 				_draw_umbrella(pos + Vector2(0, -34.0), 1.0, cp.id, 1.0)
+			if cp.stage == "wait_bus":
+				var nw_mode: String = ["book", "phone", "book"][int(cp.seed) % 3]
+				var nw_glow := ActorPoses.draw_waiting_prop(self, pos, 1.0, int(cp.id), nw_mode, animation_time, Transit.bus_arrival_for("near_bus", animation_time) <= 6, int(cp.dir))
+				if nw_glow != Vector2.ZERO: _phone_glows.append(nw_glow)
+			if cp.stage == "missed_bus":
+				ActorPoses.draw_missed_mood(self, pos, 1.0, int(cp.id), float(cp.get("mood_t", 0.0)))
+		elif it.kind == "crowd_bike":
+			_draw_bike_commuter(it.p)
+		elif it.kind == "crowd_alight_car":
+			_draw_car_alighting_crowd(it.p, float(it.y))
 		else:
 			var cp2: Dictionary = it.p
 			var t2: float = float(it.t)
-			var sc := 1.0 - 0.12 * smoothstep(0.5, 1.0, t2)
-			var alpha2 := 1.0 - smoothstep(0.58, 1.0, t2)
+			var sc := 1.0 - 0.16 * smoothstep(0.20, 1.0, t2)
+			var alpha2 := 1.0 - smoothstep(0.32, 0.86, t2)
 			_draw_crowd_person(cp2, Vector2(float(cp2.x), float(it.y)), sc, alpha2, false)
 
 const CROSSING_STATES := ["boarding", "alighting", "car_boarding", "car_exit"]
+# Crossing people whose feet are above this line are drawn behind the road
+# layer: the vehicle body then hides them while they step up into it.
+const CROSSING_DEPTH_Y := 536.0
 
 func _inside_amount(person: Dictionary) -> float:
 	# 0 = standing outside, 1 = inside the vehicle. Boarding runs 0 -> 1 and
@@ -1251,6 +1721,7 @@ func _draw_person(pos: Vector2, phase: int, person: Dictionary, scale: float) ->
 		source.position.x = sheet.get_width() - source.end.x
 	# Visible until the passenger has stepped up into the doorway, then fades inside.
 	var fade := 1.0 - smoothstep(0.55, 1.0, _inside_amount(person))
+	fade *= _people_fade
 	if person.state in StationRoutes.INSIDE_STATES: fade *= 0.60
 	if person.state in StationRoutes.ESCALATOR_STATES:
 		fade *= lerpf(0.65, 1.0, smoothstep(StationRoutes.STREET_Y, StationRoutes.STREET_Y + 36.0, pos.y))
@@ -1349,11 +1820,36 @@ func _shader_layer(shader: Shader) -> Node2D:
 	add_child(layer)
 	return layer
 
+func _demo_seconds() -> float:
+	# Demo clock advanced by animation time, or swept towards a newly picked
+	# time of day so the sky, the street lights and every schedule move with it.
+	if _clock_anim < 1.0:
+		var k := smoothstep(0.0, 1.0, _clock_anim)
+		return fposmod(_clock_anim_from + _clock_anim_delta * k, 86400.0)
+	return fposmod(clock_override * 3600.0 + animation_time, 86400.0)
+
+func _start_clock_anim(hours: float) -> void:
+	# A demo time pick sweeps to the new hour over CLOCK_ANIM_TIME instead of
+	# cutting; animation_time is left alone so traffic and the BBQ never jump.
+	var from := clock_seconds()
+	clock_override = hours
+	if hours < 0.0:
+		_clock_anim = 1.0
+		return
+	var target := fposmod(hours * 3600.0, 86400.0)
+	var travel := fposmod(target - from + 43200.0, 86400.0) - 43200.0
+	if absf(travel) < 45.0:
+		_clock_anim = 1.0
+		return
+	_clock_anim_from = from
+	_clock_anim_delta = travel
+	_clock_anim = 0.0
+
 func now_dict() -> Dictionary:
 	# Real local time, or the demo clock advancing with animation time.
 	var now := Time.get_datetime_dict_from_system()
 	if clock_override >= 0.0:
-		var t := fposmod(clock_override * 3600.0 + animation_time, 86400.0)
+		var t := _demo_seconds()
 		now.hour = int(t / 3600.0)
 		now.minute = int(fposmod(t, 3600.0) / 60.0)
 		now.second = int(fposmod(t, 60.0))
@@ -1363,7 +1859,7 @@ func clock_seconds() -> float:
 	# Monotonic sub-second local clock: avoids wall-clock integer-second vs
 	# animation_time fraction phase mismatch that previously caused +-1s sawtooth jumps.
 	if clock_override >= 0.0:
-		return fposmod(clock_override * 3600.0 + animation_time, 86400.0)
+		return _demo_seconds()
 	var bias_sec := float(Time.get_time_zone_from_system().get("bias", 480)) * 60.0
 	return fposmod(Time.get_unix_time_from_system() + bias_sec, 86400.0)
 
@@ -1390,7 +1886,7 @@ func _update_environment() -> void:
 	var daylight := Env.daylight(elevation)
 	var colors := Env.sky_colors(elevation, cloud, rain)
 	var view := get_viewport_rect().size
-	var target := _display_rect(view, BACKDROP.get_size(), display_mode)
+	var target := _display_rect_animated(view, BACKDROP.get_size())
 	var scale := target.size / BACKDROP.get_size()
 	var golden := exp(-pow((elevation - 1.0) / 6.0, 2.0))
 	var sun_color := Color(1.0, 0.9, 0.72).lerp(Color(1.0, 0.55, 0.3), golden)
@@ -1408,6 +1904,8 @@ func _update_environment() -> void:
 	if night_moon < 0.5: shown_moon = {"pos": Env.sky_position(moon), "phase": moon.phase}
 	var bolt := _lightning()
 	var backdrop := _layer_material(_backdrop)
+	var sc_layout := SkyClockScript.layout(sky_clock_mode, view, target, BACKDROP.get_size())
+	var sc_bits := SkyClockScript.encode(int(now.hour), int(now.minute), int(now.second) % 2 == 0)
 	var params := {
 		&"base_tex": BASE, &"horizon_y": Env.HORIZON_Y,
 		&"view_top": -target.position.y / scale.y, &"time": animation_time,
@@ -1423,6 +1921,8 @@ func _update_environment() -> void:
 		&"cloud_lit": cloud_lit, &"cloud_shade": cloud_lit * Color(0.62, 0.64, 0.74),
 		&"wind": 3.0 + wind_kmh * 0.5, &"day": daylight,
 		&"fog": weather_weights.fog, &"snow": weather_weights.snow, &"overcast": weather_weights.overcast,
+		&"clock_on": float(sc_layout.on), &"clock_anchor": sc_layout.anchor, &"clock_pitch": float(sc_layout.pitch),
+		&"clock_rows_a": sc_bits.rows_a, &"clock_rows_b": sc_bits.rows_b,
 	}
 	for key in params: backdrop.set_shader_parameter(key, params[key])
 	_fit_pixel_layer(_backdrop, view, target, scale)
@@ -1445,6 +1945,13 @@ func _update_environment() -> void:
 		weather_material.set_shader_parameter(&"rain_color", Color(Color(0.74, 0.82, 0.96) * ambient.lerp(Color.WHITE, 0.25), 0.7))
 		weather_material.set_shader_parameter(&"snow_color", Color(Color(1, 1, 1) * ambient.lerp(Color.WHITE, 0.3), 0.95))
 		weather_material.set_shader_parameter(&"fog_color", Color(Color(0.87, 0.9, 0.97) * ambient, 0.85))
+		weather_material.set_shader_parameter(&"mask_tex", MASKS)
+		weather_material.set_shader_parameter(&"base_size", BACKDROP.get_size())
+		weather_material.set_shader_parameter(&"clock_on", float(sc_layout.on))
+		weather_material.set_shader_parameter(&"clock_anchor", sc_layout.anchor)
+		weather_material.set_shader_parameter(&"clock_pitch", float(sc_layout.pitch))
+		weather_material.set_shader_parameter(&"clock_rows_a", sc_bits.rows_a)
+		weather_material.set_shader_parameter(&"clock_rows_b", sc_bits.rows_b)
 	env = {"night": 1.0 - daylight, "lamps": Env.street_lights(elevation), "elevation": elevation, "ambient": ambient, "sun": sun, "moon": moon, "cloud_lit": cloud_lit, "wind": wind_kmh}
 	for layer in [_backdrop, _ambient, _emissive]: layer.queue_redraw()
 
@@ -1484,6 +1991,9 @@ func _apply_cast(cast_name: String) -> void:
 	for sheet in walk_sheets:
 		for row in range(4): _idle_frame(sheet, walk_frames, row, sheet.get_height() / 4.0)
 	if _cast_select: _cast_select.select(CASTS.keys().find(cast))
+	# Fade the pedestrians back in so the whole crowd never pops into the new art;
+	# at launch there is nothing to cross-fade from.
+	if animation_time > 0.5: _people_fade = 0.0
 	queue_redraw()
 
 func _sample_leg_colors() -> void:
@@ -1544,6 +2054,8 @@ func _draw_posed(pos: Vector2, person: Dictionary, scale: float, fade: float) ->
 		return
 	fade *= 1.0 - away
 	var sit: float = clampf(person.sit, 0.0, 1.0)
+	if sit > 0.02 and person.has("seat_x") and float(person.seat_x) > 0.0:
+		pos.x = float(person.seat_x)
 	var eased := sit * sit * (3.0 - 2.0 * sit)
 	var drop := SEAT_DROP * eased * scale
 	# Gentle breathing while still keeps waiting figures alive without walking.
@@ -1649,32 +2161,9 @@ func draw_ellipse_shadow(pos: Vector2, scale: float, opacity: float) -> void:
 	draw_texture_rect(Art.rings("shadow", [[1.0, Color(0.03, 0.04, 0.08, 1.0)]]), Rect2(pos + Vector2(-8, -3) * scale, Vector2(16, 4) * scale), false, Color(1, 1, 1, 0.28 * opacity))
 
 func _draw_umbrella(pos: Vector2, scale: float, id: int, openness: float = 1.0) -> void:
-	# Pixel-art umbrella built from rows of rectangles (cheap, and it matches the
-	# pixel city): domed canopy, scalloped dark rim, ribs, handle and crook.
-	var colors := [Color("c86572"), Color("59879a"), Color("cf9a55"), Color("5f8f6a")]
-	var base: Color = colors[(id / 2) % colors.size()]
-	var edge := Color("493843")
-	var w := lerpf(0.12, 1.0, openness)
-	var drop := (1.0 - openness) * 10.0
-	var rows := [[-8, 2], [-7, 6], [-6, 9], [-5, 11], [-4, 13], [-3, 14], [-2, 15], [-1, 15], [0, 15]]
-	for row in rows:
-		var hw: float = float(row[1]) * w
-		var y: float = float(row[0]) + drop
-		draw_rect(Rect2(pos + Vector2(-hw, y) * scale, Vector2(hw * 2.0, 1.0) * scale), base)
-		draw_rect(Rect2(pos + Vector2(-hw, y) * scale, Vector2(1.0, 1.0) * scale), edge)
-		draw_rect(Rect2(pos + Vector2(hw - 1.0, y) * scale, Vector2(1.0, 1.0) * scale), edge)
-	# Highlight on the upper left of the dome, darker panels between the ribs.
-	draw_rect(Rect2(pos + Vector2(-8.0 * w, -6.0 + drop) * scale, Vector2(5.0 * w, 1.0) * scale), base.lightened(0.3))
-	draw_rect(Rect2(pos + Vector2(-11.0 * w, -4.0 + drop) * scale, Vector2(3.0 * w, 1.0) * scale), base.lightened(0.2))
-	for rib in [-5.0, 5.0]:
-		draw_rect(Rect2(pos + Vector2(rib * w, -4.0 + drop) * scale, Vector2(1.0, 5.0) * scale), base.darkened(0.3))
-	# Scalloped rim: dark points between the rib tips.
-	for x in [-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 14.0]:
-		draw_rect(Rect2(pos + Vector2(x * w, 1.0 + drop) * scale, Vector2(maxf(1.0, 2.0 * w), 1.0) * scale), edge)
-	draw_rect(Rect2(pos + Vector2(-0.5, -9.0 + drop) * scale, Vector2(1.0, 1.0) * scale), base.lightened(0.45))
-	draw_rect(Rect2(pos + Vector2(-0.5, 1.0) * scale, Vector2(1.0, 16.0) * scale), edge)
-	draw_rect(Rect2(pos + Vector2(0.5, 16.0) * scale, Vector2(2.0, 1.0) * scale), edge)
-	draw_rect(Rect2(pos + Vector2(2.5, 14.5) * scale, Vector2(1.0, 2.0) * scale), edge)
+	# Shared with the crowd actor: canopy, ribs, shaft and the raised arm that
+	# holds it (scripts/actor_poses.gd).
+	ActorPoses.draw_umbrella(self, pos, scale, id, openness)
 
 func _draw_mood(pos: Vector2, mood: String, scale: float = 1.0, phase_t: float = 0.5) -> void:
 	# High-detail 3x pixel-art expression bubble (assets/people-real/mood-bubbles.png)
@@ -1730,14 +2219,14 @@ func _draw_night_lights() -> void:
 	# Additive pass above the night tint: lamps light the promenade, vehicles carry
 	# headlights and lit interiors, shelters and signs glow. Daytime draws nothing.
 	var view_size := get_viewport_rect().size
-	_draw_lightning(_lights, view_size, _display_rect(view_size, BACKDROP.get_size(), display_mode))
+	_draw_lightning(_lights, view_size, _display_rect_animated(view_size, BACKDROP.get_size()))
 	var amount: float = env.lamps
 	var wet: float = weather_weights.rain
 	# Rain darkens the street, so vehicles switch on their lights in the day too.
 	var vehicle_amount := maxf(amount, 0.55 * wet)
 	if amount <= 0.002 and vehicle_amount <= 0.002: return
 	var view := get_viewport_rect().size
-	var target := _display_rect(view, BACKDROP.get_size(), display_mode)
+	var target := _display_rect_animated(view, BACKDROP.get_size())
 	var scene_scale := target.size / BACKDROP.get_size()
 	var canvas := _lights
 	canvas.draw_set_transform(target.position, 0.0, scene_scale)
@@ -1763,6 +2252,11 @@ func _draw_night_lights() -> void:
 		Park.draw_park_lights(canvas, glow, animation_time, amount, _hour_float())
 		var bbq_vis_r := minf(float(BACKDROP.get_width()), (view.x - target.position.x) / scene_scale.x)
 		bbq.draw_lights(canvas, glow, clock_seconds(), animation_time, amount, bbq_vis_r)
+		# The convenience kiosk keeps its window lit and spills a warm pool onto the
+		# paving; the promenade vending machine hums with a cool white panel.
+		canvas.draw_texture_rect(glow, Rect2(StreetFurniture.KIOSK_X + 5.0, 511, 49, 29), false, Color(1.0, 0.86, 0.60, 0.22 * amount))
+		canvas.draw_texture_rect(glow, Rect2(StreetFurniture.KIOSK_X + 8.0, 546, 62, 8), false, Color(1.0, 0.84, 0.58, 0.16 * amount))
+		canvas.draw_texture_rect(glow, Rect2(StreetFurniture.FAR_VENDING_X - 4.0, 446, 26, 26), false, Color(0.62, 0.88, 1.0, 0.13 * amount))
 	for hand in _phone_glows:
 		# Phone screens light the waiting faces a little at night.
 		canvas.draw_texture_rect(glow, Rect2(hand - Vector2(6, 7), Vector2(12, 12)), false, Color(0.55, 0.8, 1.0, 0.22 * amount))
@@ -1787,9 +2281,17 @@ func _draw_night_lights() -> void:
 			canvas.draw_texture_rect(glow, Rect2(front_x - 6, bottom - 1, 12, 16), false, Color(1.0, 0.9, 0.7, 0.22 * wet * vehicle_amount))
 			canvas.draw_texture_rect(glow, Rect2(rear_x - 4, bottom - 1, 8, 12), false, Color(1.0, 0.25, 0.15, 0.20 * wet * vehicle_amount))
 
+func _display_rect_animated(view: Vector2, artwork: Vector2) -> Rect2:
+	# Ease between the previous layout and the current one so switching the
+	# display mode glides (a short zoom/pan) instead of snapping.
+	var target := _display_rect(view, artwork, display_mode)
+	if _display_anim >= 1.0 or _display_prev_mode == "" or _display_prev_mode == display_mode:
+		return target
+	var from := _display_rect(view, artwork, _display_prev_mode)
+	var k := smoothstep(0.0, 1.0, _display_anim)
+	return Rect2(from.position.lerp(target.position, k), from.size.lerp(target.size, k))
+
 func _display_rect(view: Vector2, artwork: Vector2, mode: String) -> Rect2:
-	if mode == "stretch":
-		return Rect2(Vector2.ZERO, view)
 	if mode == "panorama":
 		# 完整展示核心城市（x ≈ 346..1826，涵盖全部 8 座深圳地标、地铁口、两处公交站、
 		# 街角书房、篮球场与湖畔公园、6 节编组列车），底边紧贴屏幕底部，上方由程序天空无缝铺满。
@@ -1811,13 +2313,18 @@ func _display_rect(view: Vector2, artwork: Vector2, mode: String) -> Rect2:
 	return Rect2((view - output) / 2.0, output)
 
 func _station_shift(view: Vector2, artwork: Vector2, mode: String) -> float:
-	if mode in ["fit", "stretch"]: return 0.0
 	var target := _display_rect(view, artwork, mode)
 	var visible_left := maxf(0.0, -target.position.x / (target.size.x / artwork.x))
 	return clampf(visible_left - 16.0, 0.0, COMPACT_STATION_SHIFT)
 
 func _current_station_shift() -> float:
-	return _station_shift(get_viewport_rect().size, BACKDROP.get_size(), display_mode)
+	# Follows the animated display rect, so the station cutaway slides instead
+	# of teleporting when the display mode changes.
+	var view := get_viewport_rect().size
+	var artwork := BACKDROP.get_size()
+	var target := _display_rect_animated(view, artwork)
+	var visible_left := maxf(0.0, -target.position.x / (target.size.x / artwork.x))
+	return clampf(visible_left - 16.0, 0.0, COMPACT_STATION_SHIFT)
 
 func _entrance_outline(right: bool, shift: float = 0.0) -> PackedVector2Array:
 	# Scene-space outlines are shared by the painter and regression tests.
@@ -1834,15 +2341,30 @@ func _entrance_outline(right: bool, shift: float = 0.0) -> PackedVector2Array:
 func _sync_pixel_grid() -> void:
 	if not _pixel_rect: return
 	var view := get_viewport_rect().size
-	var target := _display_rect(view, BACKDROP.get_size(), display_mode)
+	var target := _display_rect_animated(view, BACKDROP.get_size())
 	var scene_scale := target.size.y / BACKDROP.get_size().y
-	var cell := scene_scale * (2.0 if pixel_grid == "coarse" else 1.0)
+	var wanted_cell := scene_scale * (2.0 if pixel_grid == "coarse" else 1.0)
 	# Below ~1.8 screen pixels per cell a grid only blurs; leave the image alone.
-	_pixel_rect.visible = pixel_grid != "off" and cell >= 1.8
+	var wanted_alpha := 1.0 if pixel_grid != "off" and wanted_cell >= 1.8 else 0.0
+	var delta := get_process_delta_time()
+	if not _grid_ready:
+		# First frame after launch: adopt the saved setting without a transition.
+		_grid_ready = true
+		_grid_alpha = wanted_alpha
+		_grid_cell = wanted_cell
+	elif wanted_alpha < 0.01 and _grid_alpha < 0.02:
+		_grid_cell = wanted_cell
+	else:
+		# Ease the block size and dissolve the overlay, so switching the pixel
+		# grid grows/fades in instead of popping on.
+		_grid_cell = lerpf(_grid_cell, wanted_cell, clampf(delta * 10.0, 0.0, 1.0))
+		_grid_alpha = move_toward(_grid_alpha, wanted_alpha, delta * 4.5)
+	_pixel_rect.visible = _grid_alpha > 0.01
 	if _pixel_rect.visible:
+		_pixel_rect.modulate.a = _grid_alpha
 		var material := _pixel_rect.material as ShaderMaterial
 		material.set_shader_parameter(&"origin", target.position)
-		material.set_shader_parameter(&"cell", cell)
+		material.set_shader_parameter(&"cell", maxf(_grid_cell, 1.0))
 
 func _sync_metro_selectors() -> void:
 	if not _line_select or not _station_select: return
@@ -1856,7 +2378,13 @@ func _sync_metro_selectors() -> void:
 	_station_select.select(clampi(MetroLine.active_station_index(), 0, maxi(0, stations.size() - 1)))
 
 func _mode_index(mode: String) -> int:
-	return DISPLAY_MODES.find(mode) if mode in DISPLAY_MODES else 4
+	return DISPLAY_MODES.find(mode) if mode in DISPLAY_MODES else DISPLAY_MODES.size() - 1
+
+func _load_initial_hud_setting() -> void:
+	var config := ConfigFile.new()
+	if config.load(settings_path) != OK:
+		return
+	hud_visible = bool(config.get_value("display", "hud", true))
 
 func _load_display_mode() -> void:
 	var config := ConfigFile.new()
@@ -1876,6 +2404,22 @@ func _load_display_mode() -> void:
 	if grid in PIXEL_MODES and grid != pixel_grid:
 		pixel_grid = grid
 		if _pixel_select: _pixel_select.select(PIXEL_MODES.find(grid))
+	var info_on := bool(config.get_value("display", "hover_info", hover_info))
+	if info_on != hover_info:
+		hover_info = info_on
+		if _hover_select:
+			_hover_select.select(0 if hover_info else 1)
+	var sc_mode := str(config.get_value("display", "sky_clock", sky_clock_mode))
+	if sc_mode in SkyClockScript.MODES and sc_mode != sky_clock_mode:
+		sky_clock_mode = sc_mode
+		if _sky_clock_select:
+			_sky_clock_select.select(maxi(0, SkyClockScript.MODES.find(sky_clock_mode)))
+	var v_on := bool(config.get_value("display", "vinyl", vinyl_enabled))
+	if v_on != vinyl_enabled:
+		vinyl_enabled = v_on
+		if _vinyl_select:
+			_vinyl_select.select(0 if vinyl_enabled else 1)
+		_position_vinyl(false)
 	var value := str(config.get_value("display", "mode", "panorama"))
 	if value in DISPLAY_MODES and value != display_mode:
 		display_mode = value
@@ -1884,8 +2428,13 @@ func _load_display_mode() -> void:
 		queue_redraw()
 
 func _on_display_mode_selected(index: int) -> void:
-	display_mode = DISPLAY_MODES[index]
+	var next: String = DISPLAY_MODES[clampi(index, 0, DISPLAY_MODES.size() - 1)]
+	if next == display_mode: return
+	_display_prev_mode = display_mode
+	display_mode = next
+	_display_anim = 0.0
 	_save_display_settings()
+	_refresh_hud()
 	queue_redraw()
 
 func _save_display_settings() -> void:
@@ -1895,6 +2444,10 @@ func _save_display_settings() -> void:
 	config.set_value("display", "mode", display_mode)
 	config.set_value("display", "pixel2", pixel_grid)
 	config.set_value("display", "cast", cast)
+	config.set_value("display", "hover_info", hover_info)
+	config.set_value("display", "sky_clock", sky_clock_mode)
+	config.set_value("display", "vinyl", vinyl_enabled)
+	config.set_value("display", "hud", hud_visible)
 	config.set_value("display", "metro_line", MetroLine.get_choice())
 	var error := config.save(settings_path)
 	if error != OK:
@@ -1943,6 +2496,32 @@ func _draw_road_edges(width: float) -> void:
 	for x in range(0, int(width), 125):
 		draw_rect(Rect2(x, 485, minf(48, width - x), 1), Color(0.94, 0.83, 0.69, 0.48))
 		draw_rect(Rect2(x + 55, 531, minf(48, width - x - 55), 1), Color(0.94, 0.83, 0.69, 0.48))
+	_draw_pullover_bay()
+
+func _draw_pullover_bay() -> void:
+	# Kerbside stop painted in the same amber language as the bus bays, plus a
+	# short legend, so the waiting family car reads as a legal short stop rather
+	# than as a car parked in the running lane.
+	var amber := Color(0.96, 0.78, 0.25, 0.60)
+	var x := LAYBY_X
+	while x < LAYBY_X + LAYBY_W:
+		draw_line(Vector2(x, 483.5), Vector2(minf(x + 6.0, LAYBY_X + LAYBY_W), 483.5), amber, 1.0)
+		x += 10.0
+	var tick_ink := Color(0.96, 0.78, 0.25, 0.40)
+	draw_line(Vector2(LAYBY_X, 483.5), Vector2(LAYBY_X, 491.5), tick_ink, 1.0)
+	draw_line(Vector2(LAYBY_X + LAYBY_W, 483.5), Vector2(LAYBY_X + LAYBY_W, 491.5), tick_ink, 1.0)
+	draw_string(_screen_font, Vector2(1200, 490), "临停", HORIZONTAL_ALIGNMENT_LEFT, 34, 5, amber)
+
+func call_metro_arrival() -> void:
+	Transit.request_metro_call()
+	_update_panel()
+	queue_redraw()
+
+func _pickup_pull_in() -> float:
+	# Kerbside pull-in for the waiting car: 0 while cruising, hugging the lay-by
+	# while the family member climbs in, easing back out when it leaves.
+	var cycle := fposmod(animation_time, 60.0)
+	return 2.0 * smoothstep(17.5, 24.0, cycle) * (1.0 - smoothstep(29.4, 33.0, cycle))
 
 func _car_x(seconds: float, scene_width: float, reversed: bool) -> float:
 	# The far car slows for a pickup, waits, and accelerates back into traffic.
@@ -1951,8 +2530,8 @@ func _car_x(seconds: float, scene_width: float, reversed: bool) -> float:
 		if phase < 25.0:
 			var t := phase / 25.0
 			return lerpf(-210.0, 1300.0, 1.0 - pow(1.0 - t, 1.35))
-		if phase < 33.0: return 1300.0
-		var t := (phase - 33.0) / 27.0
+		if phase < 30.0: return 1300.0
+		var t := (phase - 30.0) / 30.0
 		return lerpf(1300.0, scene_width + 210.0, t * t)
 	var ring := scene_width + 420.0
 	var distance := seconds * 65.0 + 68.0 * sin(seconds * 0.16)
@@ -1964,6 +2543,263 @@ func _passing_lane_amount(car_x: float, bus_x: float, reversed: bool) -> float:
 	var direction := -1.0 if reversed else 1.0
 	var relative := (car_x + 40.0 - (bus_x + bus_width / 2.0)) * direction
 	return smoothstep(-240.0, -130.0, relative) * (1.0 - smoothstep(125.0, 210.0, relative))
+
+# --- Round 11 (request 7): a private car pulls over at the marked crossing and
+# lets a passenger out on the near sidewalk, then rejoins the flow. The 70 s cycle
+# has a phase offset chosen so the pull-over lands while the near bus stands at
+# its bay; everything derives from animation_time, like the buses and the family
+# SUV, so the scene stays reproducible for screenshots and tests.
+const DROPOFF_CYCLE := 70.0
+const DROPOFF_PHASE := 22.4
+const DROPOFF_CAR_SIZE := Vector2(88.0, 31.5)
+const DROPOFF_CAR_Y := 501.5
+const DROPOFF_STOP_X := 872.0
+const DROPOFF_DOOR_DX := 36.0
+const DROPOFF_PULL_IN := 17.4
+const DROPOFF_EXIT_START := 17.95
+const DROPOFF_EXIT_END := 19.6
+const DROPOFF_DOOR_CLOSE := 21.4
+const DROPOFF_DEPART_END := 35.4
+const DROPOFF_WALK_SPEED := 19.0
+const DROPOFF_WALK_Y := 552.2
+# Lay-by painted on the waterfront lane where the green family car waits.
+const LAYBY_X := 1288.0
+const LAYBY_W := 116.0
+
+func _keep_behind_traffic(x: float, lane: int, length: float) -> float:
+	# The scripted cars share a lane with the traffic simulation, so they have to
+	# respect the vehicle ahead themselves; otherwise the two bodies are drawn on
+	# top of each other whenever one overtakes the other.
+	var dir: int = Traffic.LANES[lane].dir
+	var closest := INF
+	var closest_x := 0.0
+	var closest_len := 0.0
+	for v in traffic.vehicles:
+		if int(v.lane) != lane or str(v.kind) == "scooter": continue
+		var other_x := float(v.x)
+		var other_len := float(v.length)
+		var gap: float = (other_x - (x + length)) if dir > 0 else (x - (other_x + other_len))
+		if gap >= 12.0 or gap < -length * 2.0: continue
+		if gap < closest:
+			closest = gap
+			closest_x = other_x
+			closest_len = other_len
+	if closest == INF: return x
+	if dir > 0:
+		return minf(x, closest_x - length - 12.0)
+	return maxf(x, closest_x + closest_len + 12.0)
+
+var _last_dropoff_open := false
+
+func _dropoff_t() -> float:
+	return fposmod(animation_time + DROPOFF_PHASE, DROPOFF_CYCLE)
+
+func _dropoff_state(scene_width: float) -> Dictionary:
+	var t := _dropoff_t()
+	var car_x: float
+	var speed: float
+	var accel := 0.0
+	if t < DROPOFF_PULL_IN:
+		# Roll in from the right and bleed the speed off into the stop.
+		var u := t / DROPOFF_PULL_IN
+		car_x = lerpf(scene_width + 200.0, DROPOFF_STOP_X, 1.0 - pow(1.0 - u, 1.4))
+		speed = 64.0 * pow(1.0 - u, 0.8) + 1.0
+		accel = -30.0
+	elif t < DROPOFF_DOOR_CLOSE:
+		car_x = DROPOFF_STOP_X
+		speed = 0.0
+		accel = -10.0 if t < DROPOFF_EXIT_END else 0.0
+	elif t < DROPOFF_DEPART_END:
+		var u := (t - DROPOFF_DOOR_CLOSE) / (DROPOFF_DEPART_END - DROPOFF_DOOR_CLOSE)
+		car_x = lerpf(DROPOFF_STOP_X, -300.0, pow(u, 1.5))
+		speed = 20.0 + 76.0 * u
+		accel = 26.0
+	else:
+		car_x = -300.0
+		speed = 0.0
+	# Only while it is really on the road: parking it off-screen must not drag it
+	# back into view just because traffic happens to be near the left edge.
+	if t < DROPOFF_DEPART_END and car_x > -220.0:
+		car_x = _keep_behind_traffic(car_x, 1, DROPOFF_CAR_SIZE.x)
+	# P0 (17.70..18.05) smoothstep open; P5 (19.55..20.40) smoothstep close so door
+	# never hangs empty after the passenger walks away.
+	var door := smoothstep(17.70, 18.05, t) * (1.0 - smoothstep(19.55, 20.40, t))
+	var crack := smoothstep(17.65, 17.92, t) * (1.0 - smoothstep(19.90, 20.45, t))
+	return {
+		"t": t, "car_x": car_x, "speed": speed, "accel": accel, "door": door, "crack": crack,
+		"car_visible": car_x > -260.0 and car_x < scene_width + 240.0,
+		"stopped": speed < 6.0,
+	}
+
+func _draw_dropoff(bounds: Vector2) -> void:
+	var s := _dropoff_state(bounds.x)
+	if not bool(s.get("car_visible", false)): return
+	var rect := Rect2(float(s.car_x), DROPOFF_CAR_Y, DROPOFF_CAR_SIZE.x, DROPOFF_CAR_SIZE.y)
+	_draw_car(rect, bounds, true, bool(s.get("stopped", false)), float(s.speed), float(s.accel))
+	# P0: warm cabin light in door crack, then dark open doorway with lit sill.
+	var door: float = float(s.door)
+	var crack: float = float(s.get("crack", 0.0))
+	var dx: float = rect.position.x + DROPOFF_DOOR_DX - 6.0
+	var dy: float = rect.position.y + rect.size.y * 0.36
+	var dh: float = rect.size.y * 0.56
+	if crack > 0.05 and door <= 0.12:
+		draw_rect(Rect2(dx, dy + 1.0, 1.2, dh - 2.0), Color(1.0, 0.81, 0.54, 0.72 * crack))
+	if door > 0.03:
+		var dw := 12.5 * door
+		draw_rect(Rect2(dx, dy, dw, dh), Color(0.06, 0.07, 0.09, 0.78))
+		# Subtle warm interior dome-light glow at the top of the cabin opening.
+		draw_rect(Rect2(dx + 1.0, dy + 0.8, maxf(1.0, dw - 2.0), 3.2), Color(1.0, 0.81, 0.54, 0.24 * door))
+		draw_rect(Rect2(dx, dy + dh - 1.2, dw, 1.2), Color(0.55, 0.58, 0.58, 0.85))
+		draw_rect(Rect2(dx + dw, dy, 0.9, dh), Color(0.10, 0.11, 0.13, 0.55))
+	_hit_boxes.append({"kind": "dropoff", "id": "dropoff_car", "rect": rect})
+	_note_vehicle(rect, -1, "car")
+
+func _draw_car_alighting_crowd(p: Dictionary, ground_y: float) -> void:
+	var alpha: float = _people_fade
+	if alpha < 0.01: return
+	var at := float(p.get("alight_t", 0.0))
+	var door_x := float(p.get("door_x", float(p.x)))
+	var bx := floorf(door_x - 3.0)
+	# Ground shadow ALWAYS stays pinned on the pavement at ground_y (never slides off the car).
+	var shadow_a := clampf(smoothstep(0.35, 1.35, at), 0.0, 1.0) * alpha
+	if shadow_a > 0.05:
+		draw_ellipse_shadow(Vector2(bx, ground_y), 1.0, shadow_a)
+	if _is_hovered("crowd", p.id): _draw_mark(Vector2(bx, ground_y), 1.0)
+
+	if at < 0.40:
+		# P1 (0.00..0.40): rising silhouette inside the open doorway (2 discrete frames).
+		var lift := 3.0 if at >= 0.20 else 0.0
+		var sy := floorf(528.0 - lift)
+		draw_rect(Rect2(bx - 1.5, sy - 9.0, 3.0, 3.0), Color(0.10, 0.12, 0.15, 0.90 * alpha))
+		draw_rect(Rect2(bx - 3.0, sy - 6.0, 6.0, 4.0), Color(0.12, 0.15, 0.19, 0.90 * alpha))
+		_hit_boxes.append({"kind": "crowd", "id": p.id, "rect": Rect2(bx - 10.0, sy - 16.0, 20.0, 26.0)})
+		return
+
+	var sheet: Texture2D = CROWD_STAND[int(p.sheet)]
+	var tex: Texture2D = _flip(sheet)
+	var src := Rect2(float(sheet.get_width() - 54), float(int(p.row) * 72), 54.0, 72.0)
+
+	if at < 0.75:
+		# P2 (0.40..0.75): upper body beside door, one leg stepping onto threshold y=531.
+		var py := 531.0
+		draw_rect(Rect2(bx - 1.0, py - 5.0, 2.5, 5.0), Color(0.16, 0.20, 0.26, alpha))
+		draw_texture_rect_region(tex, Rect2(bx - 13.0, py - 34.0, 27.0, 34.0), src, Color(1, 1, 1, alpha * 0.92))
+		_hit_boxes.append({"kind": "crowd", "id": p.id, "rect": Rect2(bx - 13.0, py - 34.0, 27.0, 34.0)})
+		return
+
+	if at < 1.20:
+		# P3 (0.75..1.20): 4 discrete stepped descent frames (no floaty lerp!), with knee-bend crouch.
+		var step_idx := clampi(int((at - 0.75) / 0.1125), 0, 3)
+		var step_ys := [533.0, 539.0, 545.0, ground_y]
+		var py: float = step_ys[step_idx]
+		var crouch := 2.0 if step_idx == 3 else 1.0
+		draw_texture_rect_region(tex, Rect2(bx - 13.0, py - 36.0 + crouch, 27.0, 36.0 - crouch), src, Color(1, 1, 1, alpha))
+		_hit_boxes.append({"kind": "crowd", "id": p.id, "rect": Rect2(bx - 13.0, py - 36.0, 27.0, 36.0)})
+		return
+
+	# P4 (1.20..1.60): stands steady on pavement, 2-frame turn before walking off.
+	var turn_dx := -1.0 if at >= 1.40 else 0.0
+	var pos := Vector2(bx + turn_dx, ground_y)
+	draw_texture_rect_region(tex, Rect2(pos.x - 13.0, pos.y - 36.0, 27.0, 36.0), src, Color(1, 1, 1, alpha))
+	_hit_boxes.append({"kind": "crowd", "id": p.id, "rect": Rect2(pos.x - 13.0, pos.y - 36.0, 27.0, 36.0)})
+
+static func _bike_knee(hip: Vector2, foot: Vector2, dir: float, thigh: float = 6.2, shin: float = 6.2) -> Vector2:
+	var d := foot - hip
+	var dist := clampf(d.length(), 2.0, thigh + shin - 0.2)
+	var mid := hip + d.normalized() * (dist * 0.5)
+	var h := sqrt(maxf(0.0, thigh * thigh - (dist * 0.5) * (dist * 0.5)))
+	# Bend the knee forward in the riding direction (dir = -1 left, +1 right).
+	var perp := Vector2(-d.y, d.x).normalized()
+	if perp.x * dir < 0.0:
+		perp = -perp
+	return mid + perp * h
+
+func _draw_bike_commuter(p: Dictionary) -> void:
+	var alpha: float = _people_fade
+	if alpha < 0.01: return
+	var bx := float(p.x)
+	var foot_y := StreetFurniture.BIKE_FOOT_Y
+	var design := int(p.get("bike_design", 0))
+	var riding := str(p.stage) == "bike_ride"
+	var park_t := float(p.get("park_t", 0.0))
+	var dir := -1 if int(p.get("dir", -1)) < 0 else 1
+	var fdir := float(dir)
+	var lock_blink := 0.0
+	if not riding and park_t >= 0.60 and park_t < 1.32:
+		lock_blink = 1.0 if int((park_t - 0.60) / 0.12) % 2 == 0 else 0.0
+	var wheel_angle := float(p.walk_distance) / 2.6 if riding else 0.0
+
+	var sheet: Texture2D = CROWD_STAND[int(p.sheet)]
+	var tex: Texture2D = Art.smooth(sheet) if dir >= 0 else _flip(sheet)
+	var src_x := 0.0 if dir >= 0 else float(sheet.get_width() - 54)
+	var src_full := Rect2(src_x, float(int(p.row) * 72), 54.0, 72.0)
+
+	if riding:
+		# Exact bike anchor points from tools/gen_street_props.py (26x22 cell),
+		# mirrored automatically when riding left (dir = -1).
+		var saddle_dx := 9.6 if dir >= 0 else (26.0 - 9.6)
+		var bar_dx := 18.7 if dir >= 0 else (26.0 - 18.7)
+		var bb_dx := 10.9 if dir >= 0 else (26.0 - 10.9)
+		var hip := Vector2(bx + saddle_dx, foot_y - 17.2)
+		var bar := Vector2(bx + bar_dx, foot_y - 17.6)
+		var bb := Vector2(bx + bb_dx, foot_y - 8.3)
+		var crank_a := wheel_angle * 0.95
+		var far_foot := bb + Vector2(cos(crank_a + PI) * fdir * 2.6, sin(crank_a + PI) * 2.6)
+		var near_foot := bb + Vector2(cos(crank_a) * fdir * 2.6, sin(crank_a) * 2.6)
+		var far_knee := _bike_knee(hip + Vector2(0.0, 0.5), far_foot, fdir)
+		var near_knee := _bike_knee(hip + Vector2(0.0, 0.5), near_foot, fdir)
+		var pants_palette := [Color("2b3442"), Color("394452"), Color("433c36"), Color("2f3e46")]
+		var pants: Color = pants_palette[int(p.id) % pants_palette.size()]
+		var pants_far := pants.darkened(0.28)
+		var shoe := Color("20252c")
+		var skin := Color("d8a18c")
+		var sleeve := Color("3b4654")
+		var bob := 0.7 if sin(crank_a * 2.0) > 0.35 else 0.0
+		var shoulder := hip + Vector2(fdir * 3.0, -8.8 + bob)
+		var elbow := shoulder.lerp(bar, 0.52) + Vector2(0.0, 1.4)
+
+		# 1. Far arm & far pedaling leg BEHIND the bike frame.
+		draw_line(shoulder + Vector2(fdir * 0.8, 0.4), bar + Vector2(fdir * 0.8, -0.4), Color(sleeve.darkened(0.25), alpha), 1.4)
+		draw_line(hip + Vector2(0.0, 0.5), far_knee, Color(pants_far, alpha), 2.2)
+		draw_line(far_knee, far_foot, Color(pants_far, alpha), 1.9)
+		draw_rect(Rect2(far_foot.x - 1.2, far_foot.y - 0.6, 2.6, 1.4), Color(shoe, alpha))
+
+		# 2. The shared bike (facing travel direction, both wheels spinning).
+		StreetFurniture.draw_riding_bike(self, bx, foot_y, design, wheel_angle, 0.0, dir)
+
+		# 3. Rider upper body (head + leaning torso cropped cleanly at waist, sitting on saddle).
+		var torso_src := Rect2(src_x, float(int(p.row) * 72), 54.0, 39.0)
+		var torso_dst := Rect2(hip.x + fdir * 2.2 - 12.5, hip.y - 19.8 + bob, 25.0, 19.5)
+		if _is_hovered("crowd", p.id): _draw_mark(Vector2(bx + 13.0, foot_y), 1.0)
+		draw_texture_rect_region(tex, torso_dst, torso_src, Color(1, 1, 1, alpha))
+
+		# 4. Near pedaling leg & near gripping arm IN FRONT OF the bike frame.
+		draw_line(hip + Vector2(-fdir * 0.4, 0.6), near_knee, Color(pants, alpha), 2.4)
+		draw_line(near_knee, near_foot, Color(pants, alpha), 2.0)
+		draw_rect(Rect2(near_foot.x - 1.3, near_foot.y - 0.6, 2.8, 1.5), Color(shoe, alpha))
+		draw_line(shoulder, elbow, Color(sleeve, alpha), 1.6)
+		draw_line(elbow, bar, Color(sleeve, alpha), 1.45)
+		draw_rect(Rect2(bar.x - 0.8, bar.y - 0.8, 1.8, 1.6), Color(skin, alpha))
+		_hit_boxes.append({"kind": "crowd", "id": p.id, "rect": Rect2(bx - 1.0, foot_y - 38.0, 29.0, 38.0)})
+	else:
+		# Smooth dismount & lock sequence:
+		# 0.00..0.45s: stop & put foot down; 0.45..0.95s: step off & reach to lock; 0.95..1.40s: lock blinks & turn.
+		var bike_dir := 1 if park_t >= 1.15 else dir
+		StreetFurniture.draw_riding_bike(self, bx, foot_y, design, 0.0, lock_blink, bike_dir)
+		var step_u := smoothstep(0.0, 0.50, park_t)
+		var off_x := floorf(bx + lerpf(16.0, 21.0, step_u))
+		var off_y := floorf(lerpf(foot_y - 2.0, 552.0, step_u))
+		draw_ellipse_shadow(Vector2(off_x, 552.0), 0.95, alpha)
+		if _is_hovered("crowd", p.id): _draw_mark(Vector2(off_x, 552.0), 1.0)
+		draw_texture_rect_region(tex, Rect2(off_x - 13.0, off_y - 36.0, 27.0, 36.0), src_full, Color(1, 1, 1, alpha))
+		# Reach hand down to press the smart-lock while locking (0.45..1.05s).
+		if park_t >= 0.45 and park_t < 1.05:
+			var lock_x := bx + (7.9 if bike_dir >= 0 else (26.0 - 7.9))
+			var lock_pt := Vector2(lock_x, foot_y - 6.8)
+			var sh := Vector2(off_x - 2.0, off_y - 23.0)
+			draw_line(sh, lock_pt, Color(0.24, 0.28, 0.34, alpha), 1.4)
+			draw_rect(Rect2(lock_pt.x - 0.8, lock_pt.y - 0.8, 1.6, 1.6), Color(0.85, 0.63, 0.55, alpha))
+		_hit_boxes.append({"kind": "crowd", "id": p.id, "rect": Rect2(off_x - 13.0, off_y - 36.0, 27.0, 36.0)})
 
 var _px_scale := 1.0
 var _px_scale_vec := Vector2.ONE
@@ -2011,19 +2847,19 @@ func _collect_vehicle_fx_entries(scene_width: float) -> Array:
 	entries.append({"key": "far_bus", "lane": 0, "dir": 1, "kind": "bus", "x": far_bus_x, "rect": Rect2(far_bus_x, FAR_BUS_Y, 160.0, 43.0)})
 	entries.append({"key": "near_bus", "lane": 1, "dir": -1, "kind": "bus", "x": near_bus_x, "rect": Rect2(near_bus_x, 487.3, 170.0, 45.7)})
 	if _pickup_car_active():
-		var far_car_x := _car_x(animation_time, scene_width, false)
+		var far_car_x := _pickup_car_x()
 		var far_offset := _passing_lane_amount(far_car_x, far_bus_x, false) * 10.0
-		entries.append({"key": "pickup_car", "lane": 0, "dir": 1, "kind": "suv", "x": far_car_x, "rect": Rect2(far_car_x, 472.5 - far_offset, 88.0, 31.5)})
+		entries.append({"key": "pickup_car", "lane": 0, "dir": 1, "kind": "suv", "x": far_car_x, "rect": Rect2(far_car_x, 472.5 - far_offset - _pickup_pull_in(), 88.0, 31.5)})
 	for v in traffic.vehicles:
 		var dir: int = Traffic.LANES[v.lane].dir
 		if v.kind == "scooter":
 			var base_y: float = 485.0 if v.lane == 0 else 531.0
 			entries.append({"key": "flow:%d" % int(v.id), "lane": int(v.lane), "dir": dir, "kind": "scooter", "x": float(v.x), "rect": Rect2(float(v.x), base_y - 25.0, 32.0, 26.0)})
 		else:
-			var sedan: bool = v.kind != "suv"
-			var sz := Vector2(91.0, 28.3) if sedan else Vector2(88.0, 31.5)
-			var vy: float = (475.7 if sedan else 472.5) if v.lane == 0 else (504.7 if sedan else 501.5)
-			entries.append({"key": "flow:%d" % int(v.id), "lane": int(v.lane), "dir": dir, "kind": str(v.kind), "x": float(v.x), "rect": Rect2(float(v.x), vy - float(v.pass) * 10.0, sz.x, sz.y)})
+			var type := VehicleArt.get_type(str(v.kind))
+			var sz := Vector2(float(type.len), float(type.height))
+			var vy: float = float(type.y[int(v.lane)]) - float(v.pass) * 10.0
+			entries.append({"key": "flow:%d" % int(v.id), "lane": int(v.lane), "dir": dir, "kind": str(type.kind), "x": float(v.x), "rect": Rect2(float(v.x), vy, sz.x, sz.y)})
 	return entries
 
 func _draw_bus(target: Rect2, bounds: Vector2, reversed: bool) -> void:
@@ -2053,11 +2889,11 @@ func _draw_bus(target: Rect2, bounds: Vector2, reversed: bool) -> void:
 		Art.draw_wheel_3d(self, "bus", center, radius, wheel_rot)
 	VehicleFX.draw_body_polish_and_wind(self, body_rect, -1 if reversed else 1, "bus", spd, acc, bounds.x)
 
-func _draw_car(target: Rect2, bounds: Vector2, reversed: bool, signalling: bool) -> void:
+func _draw_car(target: Rect2, bounds: Vector2, reversed: bool, signalling: bool, speed_override := -1.0, accel_override := 0.0) -> void:
 	# Near lane: yellow SU7 sedan; waterfront lane: green YU7 crossover.
 	var mot := vehicle_fx.motion_for("pickup_car")
-	var spd := float(mot.get("speed", 0.0))
-	var acc := float(mot.get("accel", 0.0))
+	var spd := speed_override if speed_override >= 0.0 else float(mot.get("speed", 0.0))
+	var acc := accel_override if speed_override >= 0.0 else float(mot.get("accel", 0.0))
 	var bob := sin(target.position.x * 0.20) * 0.24 if spd > 5.0 else 0.0
 	var texture: Texture2D = su7_reversed if reversed else Art.smooth(YU7_GREEN)
 	var source: Rect2 = SU7_SOURCE if reversed else YU7_SOURCE
@@ -2083,9 +2919,17 @@ func _draw_car(target: Rect2, bounds: Vector2, reversed: bool, signalling: bool)
 func _note_vehicle(body: Rect2, forward: int, kind: String) -> void:
 	_vehicle_lights.append({"rect": body, "dir": forward, "kind": kind})
 
+func _raw_texture(texture: Texture2D) -> Texture2D:
+	# Art.smooth() refuses to wrap another CanvasTexture, so unwrap first.
+	if texture is CanvasTexture: return (texture as CanvasTexture).diffuse_texture
+	return texture
+
 func _flip(texture: Texture2D) -> Texture2D:
-	if not _flipped.has(texture): _flipped[texture] = Art.flipped(texture)
-	return _flipped[texture]
+	# The fleet catalogue hands out CanvasTexture wrappers; Art.flipped() needs real
+	var base: Texture2D = texture
+	if base is CanvasTexture: base = (base as CanvasTexture).diffuse_texture
+	if not _flipped.has(base): _flipped[base] = Art.flipped(base)
+	return _flipped[base]
 
 func _draw_crowd(promenade: bool) -> void:
 	for p in crowd.people:
@@ -2106,14 +2950,31 @@ func _draw_crowd(promenade: bool) -> void:
 			var sc := 1.0 - 0.12 * smoothstep(0.5, 1.0, t)
 			var alpha := 1.0 - smoothstep(0.58, 1.0, t)
 			_draw_crowd_person(p, Vector2(float(p.x), y), sc, alpha, false)
+		elif p.stage == "missed_bus":
+			# The door closed in front of them: stand stuck at the kerb and sigh.
+			var m_scale := 0.78 if promenade else 1.0
+			var m_pos := Vector2(float(p.x), (FAR_WALK_Y - 1.4) if promenade else 551.8 + float(p.lane) * 1.1)
+			_draw_crowd_person(p, m_pos, m_scale, 1.0, true)
+			ActorPoses.draw_missed_mood(self, m_pos, m_scale, int(p.id), float(p.get("mood_t", 0.0)))
+			if _is_raining() and p.umbrella:
+				_draw_umbrella(m_pos + Vector2(0, -34 * m_scale), m_scale, p.id, 1.0)
 
 func _draw_crowd_platform() -> void:
+	var metro_soon := Transit.metro_arrival_now(animation_time) <= 6
 	for p in crowd.people:
-		if p.stage not in ["platform", "wait_metro"]: continue
+		if p.stage not in ["platform", "wait_metro", "missed_metro"]: continue
 		var pos := Vector2(float(p.x), Station.WALK_Y + float(int(p.lane) % 2) * 3.0)
-		_draw_crowd_person(p, pos, 1.0, 1.0, p.stage == "wait_metro")
+		_draw_crowd_person(p, pos, 1.0, 1.0, p.stage != "platform")
+		if p.stage == "wait_metro":
+			var pm_mode: String = ["phone", "phone", "book"][int(p.seed) % 3]
+			var pm_glow := ActorPoses.draw_waiting_prop(self, pos, 1.0, int(p.id), pm_mode, animation_time, metro_soon, int(p.dir))
+			if pm_glow != Vector2.ZERO: _phone_glows.append(pm_glow)
+		if p.stage == "missed_metro":
+			ActorPoses.draw_missed_mood(self, pos, 1.0, int(p.id), float(p.get("mood_t", 0.0)))
 
 func _draw_crowd_person(p: Dictionary, pos: Vector2, scale: float, alpha: float, standing: bool, record_hit: bool = true) -> void:
+	alpha *= _people_fade
+	if alpha < 0.01: return
 	var sheet: Texture2D = CROWD_SHEETS[p.sheet]
 	var riding: bool = p.stage == "ride" or standing
 	if riding: sheet = CROWD_STAND[p.sheet]   # upright, feet together on the steps
@@ -2173,8 +3034,34 @@ func _traffic_obstacles() -> Array:
 	var list := [
 		{"lane": 0, "x": _bus_x(Transit.phase("far_bus", animation_time), width, false), "width": 160.0},
 		{"lane": 1, "x": _bus_x(Transit.phase("near_bus", animation_time), width, true), "width": 170.0}]
-	if _pickup_car_active(): list.append({"lane": 0, "x": _car_x(animation_time, width, false), "width": 88.0})
+	if _pickup_car_active():
+		# The family SUV shares the far lane, so flow traffic keeps a bumper gap
+		# behind it exactly like it does for the drop-off car.
+		list.append({"lane": 0, "x": _pickup_car_x(), "width": 88.0, "block": true, "speed": _pickup_car_speed()})
+	var dropoff := _dropoff_state(width)
+	if bool(dropoff.get("car_visible", false)) and float(dropoff.car_x) < width:
+		# From the moment it enters the road until it has driven off,
+		# the near lane belongs to the drop-off car; traffic queues behind it.
+		list.append({"lane": 1, "x": float(dropoff.car_x), "width": 88.0, "block": true, "speed": float(dropoff.get("speed", 0.0))})
 	return list
+
+func _pickup_car_x() -> float:
+	# The family SUV shares the far lane with flow traffic, so it must keep a
+	# bumper gap behind whatever is ahead of it; otherwise the two bodies overlap
+	# when the flow catches up. While it stands in the lay-by it is not clamped,
+	# the flow behind it queues instead (see _traffic_obstacles).
+	var width := BACKDROP.get_width()
+	var x := _car_x(animation_time, width, false)
+	var phase := fposmod(animation_time, 60.0)
+	if phase >= 24.6 and phase < 30.6: return x
+	return _keep_behind_traffic(x, 0, 88.0)
+
+func _pickup_car_speed() -> float:
+	# How fast the family car is actually moving, so flow traffic can follow it
+	# instead of braking as if it were parked.
+	var width := BACKDROP.get_width()
+	var ahead := _car_x(animation_time + 0.1, width, false)
+	return absf(ahead - _car_x(animation_time, width, false)) / 0.1
 
 func _pickup_car_active() -> bool:
 	# The family SUV that collects resident 11 only runs while they are up.
@@ -2200,25 +3087,28 @@ func _draw_flow_vehicle(v: Dictionary, bounds: Vector2) -> void:
 		_hit_boxes.append({"kind": "traffic", "id": v.id, "rect": rect})
 		_note_vehicle(rect, dir, "scooter")
 		return
-	var sedan: bool = v.kind != "suv"
-	var size := Vector2(91.0, 28.3) if sedan else Vector2(88.0, 31.5)
-	var y: float = (475.7 if sedan else 472.5) if v.lane == 0 else (504.7 if sedan else 501.5)
-	var base_target := Rect2(v.x, y - v.pass * 10.0, size.x, size.y)
+	# Every private car comes from the fleet catalogue (scripts/vehicle_art.gd):
+	# body metrics, pre-cropped repaint texture and wheel placement all live there.
+	var type := VehicleArt.get_type(str(v.kind))
+	var size := Vector2(float(type.len), float(type.height))
+	var y: float = float(type.y[int(v.lane)]) - float(v.pass) * 10.0
+	var base_target := Rect2(float(v.x), y, size.x, size.y)
 	var bob := sin(float(v.x) * 0.22 + float(v.id)) * 0.24 if spd > 5.0 else 0.0
 	var target := _snap_rect(Rect2(base_target.position.x, base_target.position.y + bob, size.x, size.y))
-	VehicleFX.draw_shadow(self, base_target, "car")
-	var texture: Texture2D = CAR_SPRITES.get(v.colour, SU7_YELLOW) if sedan else YU7_GREEN
+	VehicleFX.draw_shadow(self, base_target, str(type.shadow))
+	var texture: Texture2D = VehicleArt.paint_texture(str(type.kind), str(v.get("colour", "")))
+	var source: Rect2 = type.source
 	if _is_hovered("traffic", v.id): draw_texture_rect(Art.glow(), target.grow(10.0), false, Color(1.0, 0.75, 0.45, 0.4))
-	_draw_vehicle(Art.smooth(texture) if dir > 0 else _flip(texture), SU7_SOURCE if sedan else YU7_SOURCE, target, bounds, dir < 0)
-	var radius := base_target.size.y * 0.162
+	_draw_vehicle(Art.smooth(_raw_texture(texture)) if dir > 0 else _flip(texture), source, target, bounds, dir < 0)
+	var radius := base_target.size.y * float(type.wheel_r)
 	var wheel_rot := float(v.x) / maxf(radius, 1.0)
-	for fraction in ([0.198, 0.815] if sedan else [0.212, 0.82]):
-		var fx: float = fraction if dir > 0 else 1.0 - fraction
-		var center := base_target.position + Vector2(base_target.size.x * fx, base_target.size.y * (0.76 if sedan else 0.75))
+	for fraction in (type.wheels as Array):
+		var fx: float = float(fraction) if dir > 0 else 1.0 - float(fraction)
+		var center := base_target.position + Vector2(base_target.size.x * fx, base_target.size.y * float(type.wheel_y))
 		if center.x < radius or center.x > bounds.x - radius: continue
 		_draw_wheel(center, radius, wheel_rot)
-	VehicleFX.draw_body_polish_and_wind(self, target, dir, str(v.kind), spd, acc, bounds.x)
-	if v.kind == "taxi":
+	VehicleFX.draw_body_polish_and_wind(self, target, dir, str(type.kind), spd, acc, bounds.x)
+	if bool(type.taxi):
 		var sign_rect := Rect2(target.position.x + target.size.x * (0.47 if dir > 0 else 0.42), target.position.y - 2.2, 10.0, 3.4)
 		var vacant: bool = v.passengers == 0
 		draw_rect(sign_rect.grow(0.4), Color("3a4148"))
@@ -2231,7 +3121,8 @@ func _draw_flow_vehicle(v: Dictionary, bounds: Vector2) -> void:
 	_note_vehicle(target, dir, "car")
 
 func _draw_metro_train_and_doors(bounds: Vector2) -> void:
-	var train_target := _snap_rect(Rect2(Transit.train_x_now(animation_time, bounds.x), Station.TRAIN_Y, 660, 55.5))
+	# Keep subpixel floating-point position for ultra-smooth 60fps easing without 1px snapping jitter!
+	var train_target := Rect2(Transit.train_x_now(animation_time, bounds.x), Station.TRAIN_Y, 660.0, 55.5)
 	var metro_tex := Art.metro_livery(METRO_BASE, METRO_MASK, MetroLine.colour(), MetroLine.number())
 	_draw_vehicle(metro_tex, METRO_NEW_SOURCE, train_target, bounds)
 	_draw_train_wheels(train_target, bounds)
@@ -2242,13 +3133,13 @@ func _draw_metro_train_and_doors(bounds: Vector2) -> void:
 	if doors > 0.01:
 		for fraction in Transit.TRAIN_DOOR_FRACTIONS:
 			var x: float = train_target.position.x + train_target.size.x * fraction
-			_draw_open_door(_snap_box(Rect2(x - 5.0 * doors, Station.TRAIN_Y + 14, 10.0 * doors, 35)), bounds)
+			_draw_open_door(Rect2(x - 5.0 * doors, Station.TRAIN_Y + 14.0, 10.0 * doors, 35.0), bounds)
 
 func _draw_traffic(bounds: Vector2) -> void:
 	_vehicle_lights.clear()
 	var far_bus_x := _bus_x(Transit.phase("far_bus", animation_time), bounds.x, false)
 	var near_bus_x := _bus_x(Transit.phase("near_bus", animation_time), bounds.x, true)
-	var far_car_x := _car_x(animation_time, bounds.x, false)
+	var far_car_x := _pickup_car_x()
 	var far_offset := _passing_lane_amount(far_car_x, far_bus_x, false) * 10.0
 	# Y-sort far-lane flow vehicles so passing cars sit behind outer-lane cars
 	var far_flow: Array = traffic.vehicles.filter(func(v): return v.lane == 0)
@@ -2256,8 +3147,12 @@ func _draw_traffic(bounds: Vector2) -> void:
 	for v in far_flow:
 		_draw_flow_vehicle(v, bounds)
 	if _pickup_car_active():
-		_draw_car(Rect2(far_car_x, 472.5 - far_offset, 88, 31.5), bounds, false, far_offset > 1.0 or fposmod(animation_time, 60.0) >= 22.0 and fposmod(animation_time, 60.0) < 35.0)
-		_note_vehicle(Rect2(far_car_x, 472.5 - far_offset, 88, 31.5), 1, "car")
+		var pickup_y := 472.5 - far_offset - _pickup_pull_in()
+		var pickup_rect := Rect2(far_car_x, pickup_y, 88, 31.5)
+		_draw_car(pickup_rect, bounds, false, far_offset > 1.0 or fposmod(animation_time, 60.0) >= 22.0 and fposmod(animation_time, 60.0) < 32.0)
+		_note_vehicle(pickup_rect, 1, "car")
+		if pickup_rect.end.x > 0.0 and pickup_rect.position.x < bounds.x:
+			_hit_boxes.append({"kind": "pickup", "id": "pickup_car", "rect": pickup_rect})
 	_draw_bus(Rect2(far_bus_x, FAR_BUS_Y, 160, 43), bounds, false)
 	vehicle_fx.draw_lane_fx(self, 0, bounds.x)
 	_draw_far_bus_riders()
@@ -2267,6 +3162,7 @@ func _draw_traffic(bounds: Vector2) -> void:
 	near_cars.sort_custom(func(a, b): return (float(a.pass) > float(b.pass)))
 	for v in near_cars:
 		_draw_flow_vehicle(v, bounds)
+	_draw_dropoff(bounds)
 	_draw_bus(Rect2(near_bus_x, 487.3, 170, 45.7), bounds, true)
 	for v in traffic.vehicles:
 		if v.lane == 1 and v.kind == "scooter": _draw_flow_vehicle(v, bounds)
@@ -2416,7 +3312,7 @@ func _draw_metro_portal_walkers(shift: float) -> void:
 		if vis_c <= 0.02: continue
 		_draw_crowd_person(cp, Vector2(cx, 552.0), 0.96, vis_c * 0.92, false, vis_c > 0.35)
 
-func _draw_foreground() -> void:
+func _draw_subway_pavilion() -> void:
 	var shift := _current_station_shift()
 	# Extend bottom edge by 0.6 px while painting so no hairline seam appears between pavilion & slab
 	var left := _entrance_outline(false)
@@ -2424,17 +3320,34 @@ func _draw_foreground() -> void:
 	for pt in left:
 		solid_left.append(Vector2(pt.x, pt.y + (0.6 if pt.y >= 553.5 else 0.0)))
 	_draw_backdrop_shape(solid_left, Vector2(shift, 0), ENTRANCE_ART)
+	# Modern light silver & clear low-iron glass glaze (eliminates dark purple haze)
+	var shifted_poly := PackedVector2Array()
+	for pt in solid_left:
+		shifted_poly.append(pt + Vector2(shift, 0.0))
+	draw_polygon(shifted_poly, PackedColorArray([Color(0.85, 0.91, 0.96, 0.22)]))
 	_draw_straight_entrance_frames(shift)
 	_draw_metro_portal_walkers(shift)
 	# Re-draw the portal right-jamb mullion (x = 104 + shift), signs, tactile tiles & metro totem OVER doorway walkers
 	var jamb_x := 104.0 + shift
-	draw_line(Vector2(jamb_x, 486.0), Vector2(jamb_x, 554.2), Color("47535f"), 1.6)
-	draw_line(Vector2(jamb_x + 0.7, 486.0), Vector2(jamb_x + 0.7, 554.2), Color("9fa7aa"), 0.5)
+	draw_line(Vector2(jamb_x, 486.0), Vector2(jamb_x, 554.2), Color("4c5a68"), 1.6)
+	draw_line(Vector2(jamb_x + 0.7, 486.0), Vector2(jamb_x + 0.7, 554.2), Color("e0e8f0"), 0.6)
 	_draw_entrance_signs(shift)
 	StreetDetails.draw_metro_totem(self, _screen_font, shift)
+
+func _draw_near_curb_furniture() -> void:
+	var shift := _current_station_shift()
+	var n_hour := _hour_float()
+	var n_rain := float(weather_weights.rain)
 	# Curbside flowerbeds & near bus shelter sit behind near-sidewalk pedestrians (y_bottom = 543.7 < 551.8)!
+	StreetFurniture.draw_near_side(self, _screen_font, SHELTER_BACK_ART, animation_time, shift, n_hour, n_rain)
+	for box in StreetFurniture.hit_boxes(shift, n_hour, n_rain):
+		_hit_boxes.append(box)
 	StreetDetails.draw_near_curb_planters(self, animation_time)
 	_draw_bus_shelter()
+
+func _draw_foreground() -> void:
+	_draw_subway_pavilion()
+	_draw_near_curb_furniture()
 
 func _draw_backdrop_shape(source_points: PackedVector2Array, offset: Vector2, texture: Texture2D = BACKDROP) -> void:
 	var vertices := PackedVector2Array()
@@ -2448,12 +3361,15 @@ func _draw_straight_entrance_frames(shift: float) -> void:
 	for right in [false]:
 		var outline := _entrance_outline(right, shift)
 		outline.append(outline[0])
-		draw_polyline(outline, Color("53616d"), 1.4)
+		# Titanium anodized dark gunmetal profile frame
+		draw_polyline(outline, Color("4c5a68"), 1.4)
+		# Refined brushed aluminum highlight rim along top edge
+		draw_line(outline[0], outline[1], Color("f2f6fa"), 1.2)
 		for local_x in [46.0, 104.0, 164.0, 224.0, 284.0, 344.0]:
 			var x: float = 2172.0 - local_x - shift if right else local_x + shift
 			var top: float = 486.0 if local_x <= 260.0 else 486.0 + (local_x - 260.0) * 68.0 / 155.0
-			draw_line(Vector2(x, top), Vector2(x, 554), Color("47535f"), 1.4)
-			draw_line(Vector2(x + 0.7, top), Vector2(x + 0.7, 554), Color("9fa7aa"), 0.5)
+			draw_line(Vector2(x, top), Vector2(x, 554), Color("4c5a68"), 1.4)
+			draw_line(Vector2(x + 0.7, top), Vector2(x + 0.7, 554), Color("e0e8f0"), 0.6)
 
 func _draw_entrance_signs(shift: float) -> void:
 	for index in range(1):
@@ -2512,11 +3428,13 @@ func _draw_stop_sign(x: float) -> void:
 
 func _draw_bus_shelter() -> void:
 	# The glass is a runtime translucent layer: traffic remains visible through
-	# it. Roof, posts, wooden bench and display bezel use the authored sprite.
+	# it. Roof, posts, bench and display bezel use authored art; this shelter sits
+	# on the near sidewalk with the road behind it, so it uses the back-facing
+	# bench variant (the far shelter keeps the front view, its road is below).
 	draw_rect(Rect2(1009, 487, 147, 65), Color(0.26, 0.43, 0.48, 0.10))
-	draw_texture_rect_region(Art.smooth(SHELTER_ART), Rect2(990, 475, 190, 82), SHELTER_SOURCE)
+	draw_texture_rect_region(Art.smooth(SHELTER_BACK_ART), Rect2(990, 475, 190, 82), SHELTER_SOURCE)
 	# Enlarge the screen within the frame so both route and countdown are readable.
-	draw_texture_rect_region(Art.smooth(SHELTER_ART), Rect2(1073, 487, 87, 38), Rect2(1086, 211, 568, 247))
+	draw_texture_rect_region(Art.smooth(SHELTER_BACK_ART), Rect2(1073, 487, 87, 38), Rect2(1086, 211, 568, 247))
 	_draw_bus_screen(Rect2(1078, 492, 77, 26), Transit.bus_arrival_for("near_bus", animation_time), false)
 	_draw_stop_sign(988.0)
 
@@ -2534,7 +3452,10 @@ func _is_raining() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var target := _display_rect(get_viewport_rect().size, BACKDROP.get_size(), display_mode)
+		if not hover_info:
+			pinned = false
+			return
+		var target := _display_rect_animated(get_viewport_rect().size, BACKDROP.get_size())
 		var found := _entity_at((event.position - target.position) / (target.size / BACKDROP.get_size()))
 		if found.is_empty():
 			pinned = false
@@ -2547,6 +3468,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_F1:
 				_set_panel_visible(not panel_visible)
+			KEY_F2:
+				_set_hud_visible(not hud_visible)
 			KEY_F11:
 				var mode := DisplayServer.window_get_mode()
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -2562,6 +3485,7 @@ func _request_weather() -> void:
 		weather_status = "天气连接失败" if weather.is_empty() else "天气更新失败，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 
 func _on_weather_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	request_in_flight = false
@@ -2569,18 +3493,21 @@ func _on_weather_completed(result: int, response_code: int, _headers: PackedStri
 		weather_status = "天气连接失败" if weather.is_empty() else "天气更新失败，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 		return
 	var payload: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not payload is Dictionary or not payload.has("current") or not payload.current is Dictionary:
 		weather_status = "天气数据无效" if weather.is_empty() else "天气数据无效，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 		return
 	var current: Dictionary = payload.current
 	if not current.has("temperature_2m") or not current.has("weather_code") or not current.has("time"):
 		weather_status = "天气数据不完整" if weather.is_empty() else "天气数据不完整，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 		return
 	weather = {"temperature": current.temperature_2m, "code": current.weather_code, "time": current.time,
 		"cloud_cover": current.get("cloud_cover", 30), "wind": current.get("wind_speed_10m", 10.0), "precipitation": current.get("precipitation", 0.0)}
@@ -2589,6 +3516,7 @@ func _on_weather_completed(result: int, response_code: int, _headers: PackedStri
 	if file:
 		file.store_string(JSON.stringify(weather))
 	_update_panel()
+	_refresh_hud()
 
 func _load_cache() -> void:
 	if not FileAccess.file_exists(CACHE_PATH):
@@ -2614,12 +3542,6 @@ func _weather_name(code: int) -> String:
 func _update_panel() -> void:
 	if not _status_label:
 		return
-	var demo_now := now_dict()
-	var now := "%02d:%02d:%02d%s" % [demo_now.hour, demo_now.minute, demo_now.second, "（演示）" if clock_override >= 0.0 else ""]
-	var details := weather_status
-	if not weather.is_empty():
-		details = "%s %.1f°C" % [_weather_name(int(weather.code)), float(weather.temperature)]
-	var demonstration := " · 演示:%s" % _weather_name(weather_override) if weather_override >= 0 else ""
 	var walking := 0
 	var waiting := 0
 	var riding := 0
@@ -2627,4 +3549,6 @@ func _update_panel() -> void:
 		if person.state in ["onboard", "car_onboard"]: riding += 1
 		elif person.state == "wait_bus": waiting += 1
 		elif person.moving: walking += 1
-	_status_label.text = "深圳 · %s  %s%s\n%s · 居民 %d行/%d等/%d乘 · 路人 %d · 车 %d" % [now, details, demonstration, MetroLine.get_choice(), walking, waiting, riding, crowd.people.size(), traffic.vehicles.size()]
+	_status_label.text = "%s\n居民 %d行/%d等/%d乘 · 路人 %d · 车 %d" % [MetroLine.get_choice(), walking, waiting, riding, crowd.people.size(), traffic.vehicles.size()]
+	if Transit.metro_call_active():
+		_status_label.text += "\n🚇 列车正在进站"

@@ -10,6 +10,8 @@ const VEHICLES: Texture2D = preload("res://wallpaper/assets/city-vehicles.png")
 const CLOUD: Texture2D = preload("res://wallpaper/assets/weather-cloud.png")
 const UFO: Texture2D = preload("res://wallpaper/assets/ufo-cc0.png")
 const Residents = preload("res://wallpaper/scripts/residents.gd")
+const Env = preload("res://scripts/environment.gd")
+const SkyHudScript = preload("res://scripts/sky_hud.gd")
 const METRO_SOURCE := Rect2(9, 273, 2155, 216)
 const WEATHER_URL := "https://api.open-meteo.com/v1/forecast?latitude=22.5431&longitude=114.0579&current=temperature_2m,weather_code,is_day&timezone=Asia%2FShanghai"
 const CACHE_PATH := "user://weather.json"
@@ -26,8 +28,10 @@ var settings_timer := 0.0
 var display_mode := "sky"
 var settings_path := ""
 var panel_visible := true
+var hud_visible := true
 var _http: HTTPRequest
 var _panel: PanelContainer
+var _hud: SkyHudScript
 var _status_label: Label
 var _mode_select: OptionButton
 var _screen_font: SystemFont
@@ -40,8 +44,11 @@ var residents = Residents.new()
 func _ready() -> void:
 	Engine.max_fps = 60
 	DisplayServer.window_set_title("深圳像素城市 · 桌面壁纸")
-	get_window().min_size = Vector2i(600, 200)
-	settings_path = OS.get_environment("APPDATA").path_join("PixelCity").path_join("display.cfg")
+	if get_tree().current_scene == self:
+		get_window().min_size = Vector2i(760, 560)
+	var appdata := OS.get_environment("APPDATA")
+	settings_path = appdata.path_join("PixelCity").path_join("display.cfg") if not appdata.is_empty() else OS.get_user_data_dir().path_join("display.cfg")
+	_load_initial_hud_setting()
 	_load_display_mode()
 	walk_reversed = _flip_texture(WALK)
 	walk_extra_reversed = _flip_texture(WALK_EXTRA)
@@ -53,8 +60,11 @@ func _ready() -> void:
 	_configure_proxy()
 	_http.request_completed.connect(_on_weather_completed)
 	_screen_font = SystemFont.new()
-	_screen_font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "Arial"])
+	_screen_font.font_names = PackedStringArray(["PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "SimHei", "Arial"])
+	_screen_font.allow_system_fallback = true
 	_build_panel()
+	_build_sky_hud()
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	if OS.get_cmdline_user_args().has("--capture-fit"):
 		display_mode = "fit"
 		_mode_select.select(_mode_index(display_mode))
@@ -67,6 +77,7 @@ func _ready() -> void:
 	_load_cache()
 	_request_weather()
 	_update_panel()
+	_refresh_hud()
 	queue_redraw()
 	if OS.get_cmdline_user_args().has("--capture-test"):
 		_capture_test.call_deferred()
@@ -111,6 +122,7 @@ func _configure_proxy() -> void:
 
 func _build_panel() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 4
 	add_child(layer)
 	_panel = PanelContainer.new()
 	_panel.position = Vector2(18, 18)
@@ -142,10 +154,53 @@ func _build_panel() -> void:
 	_mode_select.item_selected.connect(_on_display_mode_selected)
 	column.add_child(_mode_select)
 	var help := Label.new()
-	help.text = "F1 隐藏 / 显示信息   F11 全屏   Esc 退出"
+	help.text = "F1 面板   F2 时钟天气   F11 全屏   Esc 退出"
 	help.add_theme_color_override("font_color", Color(0.78, 0.8, 0.86))
 	help.add_theme_font_size_override("font_size", 12)
 	column.add_child(help)
+
+func _build_sky_hud() -> void:
+	_hud = SkyHudScript.new()
+	_hud.build(self, _screen_font, get_viewport_rect().size)
+
+func _on_viewport_size_changed() -> void:
+	if _hud:
+		_hud.rescale(get_viewport_rect().size)
+		_refresh_hud()
+
+func _refresh_hud() -> void:
+	if not _hud:
+		return
+	var now := Time.get_datetime_dict_from_system()
+	var sun := Env.sun(now)
+	var sun_elev := float(sun.get("elevation", 20.0))
+	var daylight := Env.daylight(sun_elev)
+	var w_code := int(weather.code) if not weather.is_empty() else -1
+	var w_name := _weather_name(w_code) if w_code >= 0 else ""
+	_hud.rescale(get_viewport_rect().size)
+	_hud.refresh({
+		"visible": hud_visible,
+		"hour": int(now.hour),
+		"minute": int(now.minute),
+		"second": int(now.second),
+		"demo": false,
+		"weather_code": w_code,
+		"weather_name": w_name,
+		"weather_demo": false,
+		"temp": float(weather.get("temperature", 0.0)),
+		"temp_known": not weather.is_empty(),
+		"weather_status": weather_status,
+		"daylight": daylight,
+		"sun_elevation": sun_elev,
+		"display_mode": display_mode,
+	})
+
+func set_chrome_visible(shown: bool) -> void:
+	panel_visible = shown
+	hud_visible = shown
+	if _panel:
+		_panel.visible = shown
+	_refresh_hud()
 
 func _process(delta: float) -> void:
 	elapsed += delta
@@ -162,6 +217,7 @@ func _process(delta: float) -> void:
 	if elapsed >= 1.0:
 		elapsed = 0.0
 		_update_panel()
+		_refresh_hud()
 		queue_redraw()
 
 func _draw() -> void:
@@ -402,6 +458,12 @@ func _draw_extended_sky(view: Vector2, target: Rect2) -> void:
 func _mode_index(mode: String) -> int:
 	return ["fill", "fit", "stretch", "sky"].find(mode) if mode in ["fill", "fit", "stretch", "sky"] else 0
 
+func _load_initial_hud_setting() -> void:
+	var config := ConfigFile.new()
+	if config.load(settings_path) != OK:
+		return
+	hud_visible = bool(config.get_value("display", "hud", true))
+
 func _load_display_mode() -> void:
 	var config := ConfigFile.new()
 	if config.load(settings_path) != OK:
@@ -415,13 +477,19 @@ func _load_display_mode() -> void:
 
 func _on_display_mode_selected(index: int) -> void:
 	display_mode = ["fill", "fit", "stretch", "sky"][index]
+	_save_display_settings()
+	_refresh_hud()
+	queue_redraw()
+
+func _save_display_settings() -> void:
 	DirAccess.make_dir_recursive_absolute(settings_path.get_base_dir())
 	var config := ConfigFile.new()
+	config.load(settings_path)
 	config.set_value("display", "mode", display_mode)
+	config.set_value("display", "hud", hud_visible)
 	var error := config.save(settings_path)
 	if error != OK:
 		push_warning("Unable to save display settings: %s" % error)
-	queue_redraw()
 
 func _flip_texture(texture: Texture2D) -> Texture2D:
 	var image := texture.get_image()
@@ -566,6 +634,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1:
 				panel_visible = not panel_visible
 				_panel.visible = panel_visible
+			KEY_F2:
+				hud_visible = not hud_visible
+				_save_display_settings()
+				_refresh_hud()
 			KEY_F11:
 				var mode := DisplayServer.window_get_mode()
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -581,6 +653,7 @@ func _request_weather() -> void:
 		weather_status = "天气连接失败" if weather.is_empty() else "天气更新失败，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 
 func _on_weather_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	request_in_flight = false
@@ -588,18 +661,21 @@ func _on_weather_completed(result: int, response_code: int, _headers: PackedStri
 		weather_status = "天气连接失败" if weather.is_empty() else "天气更新失败，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 		return
 	var payload: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not payload is Dictionary or not payload.has("current") or not payload.current is Dictionary:
 		weather_status = "天气数据无效" if weather.is_empty() else "天气数据无效，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 		return
 	var current: Dictionary = payload.current
 	if not current.has("temperature_2m") or not current.has("weather_code") or not current.has("time"):
 		weather_status = "天气数据不完整" if weather.is_empty() else "天气数据不完整，使用上次缓存"
 		time_until_refresh = 300.0
 		_update_panel()
+		_refresh_hud()
 		return
 	weather = {"temperature": current.temperature_2m, "code": current.weather_code, "time": current.time}
 	weather_status = "Open-Meteo 模型数据"
@@ -607,6 +683,7 @@ func _on_weather_completed(result: int, response_code: int, _headers: PackedStri
 	if file:
 		file.store_string(JSON.stringify(weather))
 	_update_panel()
+	_refresh_hud()
 
 func _load_cache() -> void:
 	if not FileAccess.file_exists(CACHE_PATH):
@@ -632,8 +709,4 @@ func _weather_name(code: int) -> String:
 func _update_panel() -> void:
 	if not _status_label:
 		return
-	var now := Time.get_datetime_string_from_system().replace("T", " ")
-	var details := weather_status
-	if not weather.is_empty():
-		details = "%s  %.1f°C  ·  %s\n数据时间：%s（深圳）" % [_weather_name(int(weather.code)), float(weather.temperature), weather_status, str(weather.time).replace("T", " ")]
-	_status_label.text = "深圳像素城市  ·  本机时间\n%s\n%s\n车辆及班次为画面模拟" % [now, details]
+	_status_label.text = "深圳像素城市 · 桌面壁纸\n实时车辆、行人及天气模拟"

@@ -130,9 +130,12 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 		p.timer -= dt
 		var alight_door: float = float(p.get("door_x", FAR_DOOR_X if p.promenade else (1100.0 if not p.platform else METRO_DOOR_X)))
 		var clear_x := alight_door + float(p.direction) * 9.5
-		if p.timer < Transit.PASSENGER_TRANSITION_SECONDS * 0.65:
-			p.x = move_toward(float(p.x), clear_x, 8.5 * dt)
-		p.walk_distance += 12.5 * dt
+		# Step down out of the doorway: stand for a beat, then walk off at a
+		# normal pace instead of sliding out of the bus.
+		var alight_progress: float = 1.0 - clampf(p.timer / Transit.PASSENGER_TRANSITION_SECONDS, 0.0, 1.0)
+		if alight_progress > 0.15:
+			p.x = move_toward(float(p.x), clear_x, (9.0 + float(p.id % 3) * 1.2) * dt)
+			p.walk_distance += 12.5 * dt
 		if p.timer <= 0.0:
 			p.state = "walk"
 			p.wait_cooldown = 30.0
@@ -147,7 +150,7 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 			var b_door: float = FAR_DOOR_X if p.promenade else (1100.0 if not p.platform else float(p.get("door_x", Transit.nearest_train_door(float(p.x)))))
 			if absf(float(p.x) - b_door) > 0.2:
 				p.direction = 1 if b_door > float(p.x) else -1
-			p.x = move_toward(float(p.x), b_door, 16.0 * dt)
+			p.x = move_toward(float(p.x), b_door, 12.0 * dt)
 			if p.timer > 0.25:
 				p.walk_distance += 12.5 * dt
 		if p.timer <= 0.0:
@@ -166,46 +169,69 @@ func _update_person(p: Dictionary, dt: float, seconds: float, raining: bool, hou
 	if p.wait_at_far_stop and p.wait_cooldown <= 0.0:
 		p.mood = "期待"
 		var far_target := FAR_DOOR_X if far_boarding else 656.0
-		if absf(p.x - far_target) > 0.5: p.direction = 1 if far_target > p.x else -1
-		if far_boarding and p.sit > 0.0:
-			p.state = "stand_up"
-			p.sit = move_toward(p.sit, 0.0, 1.4 * dt)
-			return
-		p.state = "wait_bus"
-		p.x = move_toward(p.x, far_target, 17.0 * dt)
-		p.sit = move_toward(p.sit, 1.0 if not far_boarding and absf(p.x - far_target) < 0.5 else 0.0, 1.4 * dt)
-		if far_boarding and Transit.passenger_crossing_allowed(seconds, "far_bus") and absf(p.x - far_target) < 1.0:
+		if absf(p.x - far_target) > 0.5:
+			p.direction = 1 if far_target > p.x else -1
+			if p.sit > 0.0:
+				p.state = "stand_up"
+				p.sit = move_toward(p.sit, 0.0, 2.2 * dt)
+				return
+			p.state = "wait_bus"
+			p.x = move_toward(p.x, far_target, 17.0 * dt)
+		else:
+			p.state = "wait_bus"
+			if not far_boarding:
+				p["seat_x"] = far_target
+				p.sit = move_toward(p.sit, 1.0, 1.8 * dt)
+			else:
+				p.sit = move_toward(p.sit, 0.0, 2.2 * dt)
+		if far_boarding and p.sit <= 0.0 and Transit.passenger_crossing_allowed(seconds, "far_bus") and absf(p.x - far_target) < 1.0:
 			p.state = "boarding"
 			p.timer = Transit.PASSENGER_TRANSITION_SECONDS
 		return
 	var should_board: bool = p.wait_at_stop and p.wait_cooldown <= 0.0 and bus_phase >= 24.0 and bus_phase < 31.0
 	# One commuter deliberately waits at the bus shelter; stand before boarding.
 	if p.wait_at_stop and p.wait_cooldown <= 0.0 and not should_board:
-		p.state = "wait_bus"
 		p.mood = "期待"
 		var seat_x := 1046.0
 		if absf(p.x - seat_x) > 0.5:
 			p.direction = 1 if seat_x > p.x else -1
+			if p.sit > 0.0:
+				p.state = "stand_up"
+				p.sit = move_toward(p.sit, 0.0, 2.2 * dt)
+				return
+			p.state = "wait_bus"
 			p.x = move_toward(p.x, seat_x, 14.0 * dt)
-			p.sit = move_toward(p.sit, 0.0, 1.4 * dt)
 		else:
-			p.sit = move_toward(p.sit, 1.0, 1.4 * dt)
+			p.state = "wait_bus"
+			p["seat_x"] = seat_x
+			p.sit = move_toward(p.sit, 1.0, 1.8 * dt)
 		return
 	if raining and not p.platform and not p.umbrella:
-		p.state = "shelter"
 		p.mood = "避雨"
 		# The near shelter has three seats, including the regular bus waiter.
 		# Additional people stand under its roof instead of sharing a seat.
 		var can_sit: bool = p.id in [3, 7, 9, 11, 13]
 		var seat_locations := {3: 1028.0, 7: 1068.0, 9: 631.0, 11: 678.0, 13: 700.0, 15: 1088.0}
 		var shelter_x: float = float(seat_locations[p.id]) if can_sit else ((631.0 + (p.id % 4) * 18.0) if p.promenade else 1030.0 + (p.id % 6) * 20.0)
-		if absf(p.x - shelter_x) > 0.5: p.direction = 1 if shelter_x > p.x else -1
-		p.x = move_toward(p.x, shelter_x, 15.0 * dt)
-		p.sit = move_toward(p.sit, 1.0 if can_sit and absf(p.x - shelter_x) < 0.5 else 0.0, 1.4 * dt)
+		if absf(p.x - shelter_x) > 0.5:
+			p.direction = 1 if shelter_x > p.x else -1
+			if p.sit > 0.0:
+				p.state = "stand_up"
+				p.sit = move_toward(p.sit, 0.0, 2.2 * dt)
+				return
+			p.state = "shelter"
+			p.x = move_toward(p.x, shelter_x, 15.0 * dt)
+		else:
+			p.state = "shelter"
+			if can_sit:
+				p["seat_x"] = shelter_x
+				p.sit = move_toward(p.sit, 1.0, 1.8 * dt)
+			else:
+				p.sit = move_toward(p.sit, 0.0, 2.2 * dt)
 		return
 	if p.sit > 0.0:
 		p.state = "stand_up"
-		p.sit = move_toward(p.sit, 0.0, 1.4 * dt)
+		p.sit = move_toward(p.sit, 0.0, 2.2 * dt)
 		return
 	p.state = "walk"
 	p.mood = "下雨" if raining and not p.platform else ["开心", "悠闲", "期待", "放松"][p.id % 4]

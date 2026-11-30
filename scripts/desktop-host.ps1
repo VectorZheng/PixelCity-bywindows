@@ -97,7 +97,7 @@ try {
     }
     $displayMenu = [System.Windows.Forms.ToolStripMenuItem]::new('Display mode')
     [void]$menu.Items.Add($displayMenu)
-    foreach ($choice in @(@('Fill (crop)', 'fill'), @('Fit (letterbox)', 'fit'), @('Stretch', 'stretch'), @('Enlarged scene (slight crop)', 'sky'))) {
+    foreach ($choice in @(@('Fill (crop)', 'fill'), @('Fit (letterbox)', 'fit'), @('Enlarged scene (slight crop)', 'sky'), @('Strip (panorama)', 'panorama'))) {
         $item = [System.Windows.Forms.ToolStripMenuItem]::new($choice[0])
         $item.Tag = $choice[1]
         $item.add_Click({

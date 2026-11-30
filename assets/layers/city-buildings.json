@@ -705,6 +705,28 @@
  },
  {
   "id": 64,
+  "code": "dji_sky_city",
+  "layer": "landmark",
+  "rect": [
+   354,
+   188,
+   50,
+   174
+  ]
+ },
+ {
+  "id": 65,
+  "code": "one_shenzhen_bay",
+  "layer": "landmark",
+  "rect": [
+   512,
+   152,
+   36,
+   210
+  ]
+ },
+ {
+  "id": 66,
   "code": "tencent",
   "layer": "landmark",
   "rect": [
@@ -715,18 +737,18 @@
   ]
  },
  {
-  "id": 65,
+  "id": 67,
   "code": "spring_bamboo",
   "layer": "landmark",
   "rect": [
-   759,
-   123,
-   42,
-   239
+   758,
+   110,
+   44,
+   252
   ]
  },
  {
-  "id": 66,
+  "id": 68,
   "code": "seg_plaza",
   "layer": "landmark",
   "rect": [
@@ -737,7 +759,7 @@
   ]
  },
  {
-  "id": 67,
+  "id": 69,
   "code": "ping_an",
   "layer": "landmark",
   "rect": [
@@ -748,7 +770,7 @@
   ]
  },
  {
-  "id": 68,
+  "id": 70,
   "code": "stock_exchange",
   "layer": "landmark",
   "rect": [
@@ -759,7 +781,7 @@
   ]
  },
  {
-  "id": 69,
+  "id": 71,
   "code": "kk100",
   "layer": "landmark",
   "rect": [
@@ -770,18 +792,40 @@
   ]
  },
  {
-  "id": 70,
+  "id": 72,
   "code": "diwang",
   "layer": "landmark",
   "rect": [
-   1454,
-   133,
-   36,
-   229
+   1450,
+   115,
+   40,
+   247
   ]
  },
  {
-  "id": 71,
+  "id": 73,
+  "code": "guomao",
+  "layer": "landmark",
+  "rect": [
+   1738,
+   222,
+   44,
+   140
+  ]
+ },
+ {
+  "id": 74,
+  "code": "bay_bridge",
+  "layer": "landmark",
+  "rect": [
+   1930,
+   248,
+   80,
+   114
+  ]
+ },
+ {
+  "id": 75,
   "code": "near_home",
   "layer": "near",
   "rect": [
@@ -792,7 +836,7 @@
   ]
  },
  {
-  "id": 72,
+  "id": 76,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -803,7 +847,7 @@
   ]
  },
  {
-  "id": 73,
+  "id": 77,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -814,7 +858,7 @@
   ]
  },
  {
-  "id": 74,
+  "id": 78,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -825,7 +869,7 @@
   ]
  },
  {
-  "id": 75,
+  "id": 79,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -836,7 +880,7 @@
   ]
  },
  {
-  "id": 76,
+  "id": 80,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -847,7 +891,7 @@
   ]
  },
  {
-  "id": 77,
+  "id": 81,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -858,7 +902,7 @@
   ]
  },
  {
-  "id": 78,
+  "id": 82,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -869,7 +913,7 @@
   ]
  },
  {
-  "id": 79,
+  "id": 83,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -880,7 +924,7 @@
   ]
  },
  {
-  "id": 80,
+  "id": 84,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -891,7 +935,7 @@
   ]
  },
  {
-  "id": 81,
+  "id": 85,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -902,7 +946,7 @@
   ]
  },
  {
-  "id": 82,
+  "id": 86,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -913,7 +957,7 @@
   ]
  },
  {
-  "id": 83,
+  "id": 87,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -924,7 +968,7 @@
   ]
  },
  {
-  "id": 84,
+  "id": 88,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -935,7 +979,7 @@
   ]
  },
  {
-  "id": 85,
+  "id": 89,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -946,7 +990,7 @@
   ]
  },
  {
-  "id": 86,
+  "id": 90,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -957,7 +1001,7 @@
   ]
  },
  {
-  "id": 87,
+  "id": 91,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -968,7 +1012,7 @@
   ]
  },
  {
-  "id": 88,
+  "id": 92,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -979,7 +1023,7 @@
   ]
  },
  {
-  "id": 89,
+  "id": 93,
   "code": "near_home",
   "layer": "near",
   "rect": [
@@ -990,7 +1034,7 @@
   ]
  },
  {
-  "id": 90,
+  "id": 94,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1001,7 +1045,7 @@
   ]
  },
  {
-  "id": 91,
+  "id": 95,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1012,7 +1056,7 @@
   ]
  },
  {
-  "id": 92,
+  "id": 96,
   "code": "near_home",
   "layer": "near",
   "rect": [
@@ -1023,7 +1067,7 @@
   ]
  },
  {
-  "id": 93,
+  "id": 97,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1034,7 +1078,7 @@
   ]
  },
  {
-  "id": 94,
+  "id": 98,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1045,7 +1089,7 @@
   ]
  },
  {
-  "id": 95,
+  "id": 99,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1056,7 +1100,7 @@
   ]
  },
  {
-  "id": 96,
+  "id": 100,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1067,7 +1111,7 @@
   ]
  },
  {
-  "id": 97,
+  "id": 101,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1078,7 +1122,7 @@
   ]
  },
  {
-  "id": 98,
+  "id": 102,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1089,7 +1133,7 @@
   ]
  },
  {
-  "id": 99,
+  "id": 103,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1100,7 +1144,7 @@
   ]
  },
  {
-  "id": 100,
+  "id": 104,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1111,7 +1155,7 @@
   ]
  },
  {
-  "id": 101,
+  "id": 105,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1122,7 +1166,7 @@
   ]
  },
  {
-  "id": 102,
+  "id": 106,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1133,7 +1177,7 @@
   ]
  },
  {
-  "id": 103,
+  "id": 107,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1144,7 +1188,7 @@
   ]
  },
  {
-  "id": 104,
+  "id": 108,
   "code": "near_home",
   "layer": "near",
   "rect": [
@@ -1155,7 +1199,7 @@
   ]
  },
  {
-  "id": 105,
+  "id": 109,
   "code": "near_home",
   "layer": "near",
   "rect": [
@@ -1166,7 +1210,7 @@
   ]
  },
  {
-  "id": 106,
+  "id": 110,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -1177,7 +1221,7 @@
   ]
  },
  {
-  "id": 107,
+  "id": 111,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -1188,7 +1232,7 @@
   ]
  },
  {
-  "id": 108,
+  "id": 112,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -1199,7 +1243,7 @@
   ]
  },
  {
-  "id": 109,
+  "id": 113,
   "code": "near_home",
   "layer": "near",
   "rect": [
@@ -1210,7 +1254,7 @@
   ]
  },
  {
-  "id": 110,
+  "id": 114,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -1221,7 +1265,7 @@
   ]
  },
  {
-  "id": 111,
+  "id": 115,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -1232,7 +1276,7 @@
   ]
  },
  {
-  "id": 112,
+  "id": 116,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -1243,7 +1287,7 @@
   ]
  },
  {
-  "id": 113,
+  "id": 117,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1254,7 +1298,7 @@
   ]
  },
  {
-  "id": 114,
+  "id": 118,
   "code": "near_home",
   "layer": "near",
   "rect": [
@@ -1265,7 +1309,7 @@
   ]
  },
  {
-  "id": 115,
+  "id": 119,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1276,7 +1320,7 @@
   ]
  },
  {
-  "id": 116,
+  "id": 120,
   "code": "walkup",
   "layer": "near",
   "rect": [
@@ -1287,7 +1331,7 @@
   ]
  },
  {
-  "id": 117,
+  "id": 121,
   "code": "near_office",
   "layer": "near",
   "rect": [
@@ -1298,7 +1342,7 @@
   ]
  },
  {
-  "id": 118,
+  "id": 122,
   "code": "civic_centre",
   "layer": "landmark",
   "rect": [

@@ -12,6 +12,22 @@ static var _items: Array = []
 static var _by_id: Dictionary = {}
 
 const LANDMARKS := {
+	"dji_sky_city": {
+		"title": "大疆天空之城",
+		"subtitle": "全球总部地标 · 南山留仙洞",
+		"tenant": "大疆创新 DJI 全球总部、无人机与具身智能机器人研发实验室",
+		"height": "东塔 213 米（44 层）/ 北塔 194 米（40 层）",
+		"feature": "全钢悬挂结构悬挑出 6 组玻璃魔方盒子，百米高空悬索桥飞跨连接",
+		"lightshow": true,
+	},
+	"one_shenzhen_bay": {
+		"title": "深圳湾 1 号（T7 莱佛士塔）",
+		"subtitle": "滨海顶尖综合体 · 后海超级总部基地",
+		"tenant": "莱佛士酒店、深圳湾鹏瑞艺术中心与跨国金融家族办公室",
+		"height": "350 米（72 层）",
+		"feature": "水平横向银白铝板遮阳百叶搭配全玻璃转角，顶层悬挑云端天幕",
+		"lightshow": true,
+	},
 	"ping_an": {
 		"title": "平安金融中心",
 		"subtitle": "地标摩天楼 · 福田中心区 CBD",
@@ -72,9 +88,25 @@ const LANDMARKS := {
 		"title": "地王大厦（信兴广场）",
 		"subtitle": "特区经典地标 · 罗湖深南东路",
 		"tenant": "信兴集团、跨国贸易商社、涉外律师事务所与签证中心",
-		"height": "383.95 米（69 层，双顶桅杆）",
-		"feature": "蓝绿玻璃幕墙配东侧圆柱副塔，90 年代“深圳速度”里程碑",
+		"height": "383.95 米（69 层 · 1:9 超细长比例）",
+		"feature": "翡翠翠绿双银幕墙搭配东侧高耸圆柱副塔，顶部四层退台与红色航标双桅杆天线",
 		"lightshow": true,
+	},
+	"guomao": {
+		"title": "深圳国际贸易中心大厦（国贸大厦）",
+		"subtitle": "特区传奇地标 · 罗湖人民南路",
+		"tenant": "深圳物业集团、进出口商社、港深物流与外贸代表处",
+		"height": "160 米（53 层 · 曾创下“三天一层楼”深圳速度）",
+		"feature": "八角形主塔顶部挑出飞碟状 360 度全景旋转餐厅，南巡讲话历史发生地",
+		"lightshow": false,
+	},
+	"bay_bridge": {
+		"title": "深圳湾跨海大桥",
+		"subtitle": "深港跨海陆路通道 · 深圳湾海域",
+		"tenant": "深港西部通道、香港连接路与深圳湾口岸枢纽",
+		"height": "主塔高 140 余米（独塔斜拉桥）",
+		"feature": "白色倒 Y 形单侧斜拉索塔，宛如海面上迎风展开的巨大竖琴",
+		"lightshow": false,
 	},
 }
 

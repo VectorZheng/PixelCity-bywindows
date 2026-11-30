@@ -10,6 +10,7 @@ const Routes = preload("res://scripts/station_routes.gd")
 const MetroLine = preload("res://scripts/metro_line.gd")
 const Transit = preload("res://scripts/transit.gd")
 const Cafe = preload("res://scripts/cafe.gd")
+const StreetFurniture = preload("res://scripts/street_furniture.gd")
 const SURNAMES := "王李张刘陈杨黄赵吴周徐孙马朱胡郭何林罗梁宋郑谢韩唐冯于董萧程曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶阎余潘杜戴夏钟汪田任姜范方石姚谭廖邹熊金陆郝孔白崔康毛邱秦江史顾侯邵孟龙万段雷钱汤尹黎易常武乔贺赖龚文"
 const GIVEN := ["子涵", "浩然", "一鸣", "思远", "雨桐", "佳怡", "梓萱", "俊杰", "欣怡", "宇航", "诗涵", "嘉豪", "晓彤", "明轩", "可馨", "博文", "静怡", "天佑", "若曦", "志强", "秀英", "建华", "海燕", "伟", "敏", "磊", "婷", "洋", "丽"]
 const FORMAL_ROLES := [
@@ -47,6 +48,24 @@ var _sim_seconds := 0.0
 var _last_metro_open := false
 var _last_near_bus_open := false
 var _last_far_bus_open := false
+# Real scene-space X of each bus doorway: city.gd writes these every frame from
+# the moving bus body, so passengers head for the actual open door instead of a
+# hardcoded platform spot. Defaults match both buses at their parked stops.
+var bus_door_near_x := 1100.0
+var bus_door_far_x := 700.0
+
+# Boarding choreography: walk up at a normal pace, pause on the threshold, then
+# step aboard. Every passenger gets his own board_delay so a queue does not
+# launch on a single frame, and anyone still on the pavement when the doors
+# close becomes a missed_bus / missed_metro bystander instead of a ghost.
+const BOARD_WALK_SPEED_MIN := 8.0
+const BOARD_WALK_SPEED_MAX := 12.0
+const BOARD_PAUSE_SECONDS := 0.2
+const BOARD_STEP_SECONDS := 0.9
+const ALIGHT_DESCEND_SECONDS := 1.1
+const ALIGHT_STAND_SECONDS := 0.3
+const MISSED_MIN_SECONDS := 2.5
+const MISSED_MAX_SECONDS := 4.0
 
 func _init(seed_value: int = 77) -> void:
 	_rng.seed = seed_value
@@ -100,8 +119,8 @@ func _identity(kind: String, desc: String, _hour: float) -> Dictionary:
 		"student":
 			return {"name": name, "age": _rng.randi_range(15, 18), "job": "高中生", "company": SCHOOLS[_rng.randi_range(0, SCHOOLS.size() - 1)], "org_label": "学校"}
 		"night":
-			if desc.contains("美团"):
-				return {"name": name, "age": _rng.randi_range(21, 42), "job": "专送外卖骑手", "company": "美团配送（华强北站）", "org_label": "公司"}
+			if desc.contains("外卖"):
+				return {"name": name, "age": _rng.randi_range(21, 42), "job": "专送即时骑手", "company": "同城即时配送（华新站点）", "org_label": "站点"}
 			if desc.contains("饿了么"):
 				return {"name": name, "age": _rng.randi_range(21, 42), "job": "即时配送骑手", "company": "饿了么蜂鸟即配", "org_label": "公司"}
 			if desc.contains("保安"):
@@ -130,6 +149,11 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 		_timer = -log(maxf(_rng.randf(), 0.02)) / maxf(density(hour) / 60.0, 0.001)
 	if not station.is_empty() and station.get("open", true):
 		_spawn_vehicle_alights(hour, station, sec)
+		if not raining and hour >= 6.5 and hour < 22.5:
+			_bike_spawn_timer -= dt
+			if _bike_spawn_timer <= 0.0:
+				_try_spawn_bike_commuter(hour, width, float(station.get("shift", 0.0)))
+				_bike_spawn_timer = _rng.randf_range(26.0, 44.0)
 	var shift: float = station.get("shift", 0.0)
 	var metro_open := Transit.passenger_crossing_allowed(sec, "metro")
 	var near_open := Transit.passenger_crossing_allowed(sec, "near_bus")
@@ -138,6 +162,47 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 		var hurry := 1.35 if raining and not p.umbrella else 1.0
 		var old_x: float = p.x
 		var stage := str(p.get("stage", "walk"))
+		if stage == "bike_ride":
+			var slot_x := StreetFurniture.metro_slot_x(int(p.get("bike_slot", 0)), shift)
+			p.target = slot_x
+			p.dir = -1 if slot_x <= float(p.x) else 1
+			var dist := absf(float(p.x) - slot_x)
+			var spd := lerpf(16.0, float(p.speed), clampf(dist / 36.0, 0.0, 1.0))
+			p.x = move_toward(float(p.x), slot_x, spd * dt)
+			p.walk_distance += spd * dt
+			if dist < 0.8:
+				p.x = slot_x
+				p.stage = "bike_park"
+				p.park_t = 0.0
+				p.dir = -1
+			continue
+		if stage == "bike_park":
+			p.park_t = float(p.get("park_t", 0.0)) + dt
+			if float(p.park_t) >= 1.4:
+				StreetFurniture.park_metro_slot(int(p.get("bike_slot", 0)), int(p.get("bike_design", 0)))
+				var access_x := Routes.access_x(true, shift)
+				p.stage = "walk"
+				p.trip = "to_metro"
+				p.boards = true
+				p.speed = 17.5
+				p.target = access_x
+				p.dir = -1 if access_x < float(p.x) else 1
+				p.accel_t = 0.0
+				p.walk_distance = 0.0
+			continue
+		if stage == "alight_car":
+			p.alight_t = float(p.get("alight_t", 0.0)) + dt
+			# 6-beat exit (P1 rise 0..0.40, P2 step out 0.40..0.75, P3 stepped descent 0.75..1.20, P4 stand & turn 1.20..1.60)
+			if float(p.alight_t) >= 1.60:
+				var m_access := Routes.access_x(true, shift)
+				p.x = float(p.get("door_x", float(p.x))) - 4.0
+				p.stage = "walk"
+				p.boards = true
+				p.target = m_access
+				p.dir = -1 if m_access < float(p.x) else 1
+				p.accel_t = 0.0
+				p.walk_distance = 0.0
+			continue
 		if stage == "enter_metro":
 			var top_x := Routes.TOP_X + shift
 			p.dir = 1 if top_x >= float(p.x) else -1
@@ -185,9 +250,16 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 			continue
 		if stage == "wait_metro":
 			p.wait_elapsed = float(p.get("wait_elapsed", 0.0)) + dt
-			if metro_open and p.wait_elapsed >= float(p.get("board_delay", 0.35)):
+			# board_delay counts from the moment the doors open: one passenger at
+			# a time, not the whole platform surging on the same frame.
+			p.open_elapsed = float(p.get("open_elapsed", 0.0)) + dt if metro_open else 0.0
+			if metro_open and p.open_elapsed >= float(p.get("board_delay", 0.45)):
 				p.stage = "board_metro"
+				p.board_phase = 0
 				p.board_t = 0.0
+				p.board_hold = 0.0
+				p.board_stay = 0.0
+				p.mood = "赶车"
 			elif not station.get("open", true) or p.wait_elapsed > 260.0:
 				p.trip = "from_metro"
 				p.stage = "platform"
@@ -196,51 +268,73 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 			continue
 		if stage == "board_metro":
 			var m_door: float = float(p.get("door_x", Transit.nearest_train_door(float(p.x))))
-			if absf(m_door - float(p.x)) > 0.2: p.dir = 1 if m_door > float(p.x) else -1
-			p.x = move_toward(float(p.x), m_door, 14.0 * dt)
-			p.walk_distance += 13.0 * dt
-			p.board_t = float(p.get("board_t", 0.0)) + dt / 1.8
-			if p.board_t >= 1.0:
-				p.gone = true
+			_walk_to_door(p, m_door, dt, sec, "metro")
 			continue
 		if stage == "alight_metro":
-			p.board_t = maxf(0.0, float(p.get("board_t", 1.0)) - dt / 1.6)
-			p.walk_distance += 13.0 * dt
-			var exit_target := Routes.BOTTOM_X + shift + Routes.UP_OFFSET.x
-			p.dir = -1 if exit_target < float(p.x) else 1
-			if p.board_t < 0.45:
-				p.x = move_toward(float(p.x), exit_target, float(p.speed) * 0.65 * dt)
-			if p.board_t <= 0.0:
-				p.stage = "platform"
-				p.target = exit_target
+			var metro_exit: float = Routes.BOTTOM_X + shift + Routes.UP_OFFSET.x
+			if float(p.get("board_t", 1.0)) > 0.0:
+				# Still in the doorway: step down out of it, legs moving in place
+				# so the exit reads as a real step instead of a slide.
+				p.board_t = maxf(0.0, float(p.get("board_t", 1.0)) - dt / ALIGHT_DESCEND_SECONDS)
+				p.walk_distance += 13.0 * dt
+			else:
+				p.board_t = 0.0
+				# Stand on the platform for a beat before walking off.
+				p.alight_hold = float(p.get("alight_hold", 0.0)) + dt
+				if p.alight_hold >= ALIGHT_STAND_SECONDS:
+					p.alight_hold = 0.0
+					p.stage = "platform"
+					p.target = metro_exit
+					p.dir = -1 if metro_exit < float(p.x) else 1
 			continue
 		if stage == "wait_bus":
 			p.wait_elapsed = float(p.get("wait_elapsed", 0.0)) + dt
 			var open_now: bool = far_open if bool(p.promenade) else near_open
-			if open_now and p.wait_elapsed >= float(p.get("board_delay", 0.3)):
+			# Staggered departure: board_delay is measured from the moment the
+			# doors open, so the queue peels off one person at a time.
+			p.open_elapsed = float(p.get("open_elapsed", 0.0)) + dt if open_now else 0.0
+			if open_now and p.open_elapsed >= float(p.get("board_delay", 0.3)):
 				p.stage = "board_bus"
+				p.board_phase = 0
 				p.board_t = 0.0
+				p.board_hold = 0.0
+				p.board_stay = 0.0
+				p.door_x = bus_door_far_x if bool(p.promenade) else bus_door_near_x
+				p.mood = "赶车"
 			elif p.wait_elapsed > 180.0:
 				p.stage = "walk"
 				p.target = -1.0
 			continue
 		if stage == "board_bus":
-			var b_door: float = 700.0 if bool(p.promenade) else 1100.0
-			if absf(b_door - float(p.x)) > 0.2: p.dir = 1 if b_door > float(p.x) else -1
-			p.x = move_toward(float(p.x), b_door, 15.0 * dt)
-			p.walk_distance += 13.0 * dt
-			p.board_t = float(p.get("board_t", 0.0)) + dt / 1.8
-			if p.board_t >= 1.0:
-				p.gone = true
+			# The doorway moves with the bus body: follow it smoothly, never
+			# snap to a hardcoded spot.
+			var live_door: float = bus_door_far_x if bool(p.promenade) else bus_door_near_x
+			p.door_x = move_toward(float(p.get("door_x", live_door)), live_door, 24.0 * dt)
+			_walk_to_door(p, float(p.door_x), dt, sec, "far_bus" if bool(p.promenade) else "near_bus")
 			continue
 		if stage == "alight_bus":
-			p.board_t = maxf(0.0, float(p.get("board_t", 1.0)) - dt / 1.5)
-			p.walk_distance += 13.0 * dt
-			if p.board_t < 0.5:
-				p.x = float(p.x) + float(p.speed) * 0.7 * float(p.dir) * dt
-			if p.board_t <= 0.0:
-				p.stage = "walk"
-				p.target = -1.0
+			if float(p.get("board_t", 1.0)) > 0.0:
+				# Step down out of the doorway at a normal pace (no sliding),
+				# keeping the walk frame alive while the body eases down.
+				p.board_t = maxf(0.0, float(p.get("board_t", 1.0)) - dt / ALIGHT_DESCEND_SECONDS)
+				p.walk_distance += 13.0 * dt
+			else:
+				p.board_t = 0.0
+				# Stand at the kerb for a beat, then stroll off.
+				p.alight_hold = float(p.get("alight_hold", 0.0)) + dt
+				if p.alight_hold >= ALIGHT_STAND_SECONDS:
+					p.alight_hold = 0.0
+					p.stage = "walk"
+					p.target = -1.0
+			continue
+		if stage == "missed_bus" or stage == "missed_metro":
+			# Doors closed in his face: stand still and stew for a moment (city.gd
+			# draws the dejected pose from mood/mood_t), then try again or give up.
+			p.missed_t = float(p.get("missed_t", 0.0)) + dt
+			p.mood_t = fposmod(p.missed_t / 2.2, 1.0)
+			p.walk_distance += 1.2 * dt
+			if p.missed_t >= float(p.get("missed_dur", MISSED_MIN_SECONDS)):
+				_recover_from_miss(p, stage, shift, station)
 			continue
 		if stage == "cafe_enter":
 			var slot_x: float = float(p.target)
@@ -272,6 +366,15 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 				p.dir = 1 if _rng.randf() < 0.55 else -1
 			continue
 		if stage == "cafe_terrace_walk":
+			if raining:
+				# Rain started on the way to the terrace: give up the seat and
+				# hurry on instead of sitting outside in the downpour.
+				p.stage = "walk"
+				p.trip = "from_cafe"
+				p.spawn_x = float(p.x)
+				p.target = -1.0
+				p.dir = 1 if _rng.randf() < 0.55 else -1
+				continue
 			var seat_x: float = float(p.target)
 			p.dir = 1 if seat_x >= float(p.x) else -1
 			p.x = move_toward(float(p.x), seat_x, 12.5 * dt)
@@ -292,7 +395,11 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 				p.sit = 0.0
 				p.dir = 1 if _rng.randf() < 0.55 else -1
 			continue
-		p.x += p.speed * hurry * p.dir * dt
+		var eff_speed: float = float(p.speed) * hurry
+		if p.has("accel_t") and float(p.accel_t) < 0.4:
+			p.accel_t = minf(0.4, float(p.accel_t) + dt)
+			eff_speed *= smoothstep(0.0, 0.4, float(p.accel_t))
+		p.x += eff_speed * p.dir * dt
 		p.walk_distance += absf(p.x - old_x)
 		if p.target >= 0.0 and (p.x - p.target) * p.dir >= 0.0:
 			if p.boards and stage == "walk":
@@ -305,14 +412,16 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 				p.stage = "wait_bus"
 				p.x = p.target
 				p.wait_elapsed = 0.0
-				p.board_delay = _rng.randf_range(0.35, 1.0)
+				p.open_elapsed = 0.0
+				p.board_delay = _rng.randf_range(0.3, 1.4)
 			elif stage == "walk" and p.trip == "to_cafe":
 				_enter_cafe_or_terrace(p, raining, bool(station.get("cafe_open", true)))
-			elif stage == "platform" and p.trip == "to_metro":
+			elif stage == "platform" and p.trip in ["to_metro", "from_rideshare", "bike_to_metro"]:
 				p.stage = "wait_metro"
 				p.x = p.target
 				p.wait_elapsed = 0.0
-				p.board_delay = _rng.randf_range(0.45, 1.35)
+				p.open_elapsed = 0.0
+				p.board_delay = _rng.randf_range(0.3, 1.4)
 			elif stage == "platform" and p.trip == "from_metro":
 				p.stage = "queue"
 				p.down = false
@@ -320,6 +429,141 @@ func step(dt: float, hour: float, width: float, entrances: Array, raining: bool,
 			else:
 				p.gone = true
 	people = people.filter(func(p): return not p.get("gone", false) and p.x > -60.0 and p.x < width + 60.0)
+
+# Advance one boarding passenger: walk to the doorway at a normal pace, pause
+# on the threshold, then step aboard (board_t eases 0 -> 1 while city.gd's
+# existing drawing lifts and shrinks the sprite). If the doors close while he
+# is still on the pavement he misses the vehicle instead of teleporting in.
+func _walk_to_door(p: Dictionary, door_x: float, dt: float, sec: float, vehicle: String) -> void:
+	var board_phase: int = int(p.get("board_phase", 0))
+	if board_phase == 0:
+		if not Transit.passenger_crossing_allowed(sec, vehicle):
+			_miss_vehicle(p, "missed_metro" if vehicle == "metro" else "missed_bus")
+			return
+		var dist := absf(float(p.x) - door_x)
+		if dist <= 0.6:
+			p.x = door_x
+			p.board_phase = 1
+			p.board_hold = 0.0
+			return
+		var walk_speed := clampf(float(p.speed), BOARD_WALK_SPEED_MIN, BOARD_WALK_SPEED_MAX)
+		var step := walk_speed * dt
+		# Jog only when genuinely far behind and the doors are about to close.
+		var time_left := _boarding_time_left(sec, vehicle)
+		if dist > 25.0 and time_left > 0.0 and time_left < dist / walk_speed:
+			step *= 1.3
+		p.dir = 1 if door_x > float(p.x) else -1
+		p.x = move_toward(float(p.x), door_x, step)
+		p.walk_distance += absf(step)
+		return
+	if board_phase == 1:
+		# Short beat on the threshold: hand on the frame, then up the step.
+		p.board_hold = float(p.get("board_hold", 0.0)) + dt
+		if p.board_hold >= BOARD_PAUSE_SECONDS:
+			p.board_phase = 2
+			p.board_stay = 0.0
+		return
+	# Stepping aboard: keep the legs moving while board_t carries the sprite in.
+	p.board_stay = float(p.get("board_stay", 0.0)) + dt
+	p.walk_distance += 9.0 * dt
+	p.board_t = clampf(p.board_stay / BOARD_STEP_SECONDS, 0.0, 1.0)
+	if p.board_t >= 1.0:
+		p.gone = true
+
+# Seconds of boarding window left for this vehicle: used to decide whether a
+# straggler needs a small jog. Mirrors Transit.passenger_crossing_allowed().
+static func _boarding_time_left(seconds: float, vehicle: String) -> float:
+	var open_at := 22.0 if vehicle == "metro" else 26.5
+	var closed_at := 36.0 if vehicle == "metro" else 29.0
+	var phase := Transit.phase(vehicle, seconds)
+	if phase < open_at or phase >= closed_at:
+		return 0.0
+	return closed_at - phase
+
+func _miss_vehicle(p: Dictionary, stage_name: String) -> void:
+	# Doors closed in his face: freeze at the threshold, lose the mood, and wait
+	# a beat before deciding whether to queue for the next one or walk away.
+	p.stage = stage_name
+	p.mood = "missed"
+	p.missed_t = 0.0
+	p.mood_t = 0.0
+	p.missed_dur = _rng.randf_range(MISSED_MIN_SECONDS, MISSED_MAX_SECONDS)
+	p.board_phase = 0
+	p.board_t = 0.0
+	p.board_hold = 0.0
+	p.board_stay = 0.0
+
+func _recover_from_miss(p: Dictionary, stage_name: String, shift: float, station: Dictionary) -> void:
+	p.missed_t = 0.0
+	p.mood_t = 0.0
+	if stage_name == "missed_metro":
+		if bool(station.get("open", true)) and _rng.randf() < 0.65:
+			# Wait for the next train on the same platform.
+			p.stage = "wait_metro"
+			p.wait_elapsed = 0.0
+			p.open_elapsed = 0.0
+			p.board_delay = _rng.randf_range(0.3, 1.4)
+			p.mood = "等车"
+		else:
+			p.trip = "from_metro"
+			p.stage = "platform"
+			p.target = Routes.BOTTOM_X + shift + Routes.UP_OFFSET.x
+			p.dir = -1 if p.target < p.x else 1
+			p.mood = "无奈"
+		return
+	if _rng.randf() < 0.65:
+		# Most people simply queue for the next 3 bus.
+		p.stage = "wait_bus"
+		p.wait_elapsed = 0.0
+		p.open_elapsed = 0.0
+		p.board_delay = _rng.randf_range(0.3, 1.4)
+		p.mood = "等车"
+	else:
+		p.stage = "walk"
+		p.target = -1.0
+		p.dir = 1 if _rng.randf() < 0.5 else -1
+		p.mood = "无奈"
+
+var _bike_spawn_timer := 6.0
+
+func spawn_rideshare(hour: float, shift: float, door_x: float) -> void:
+	var kind := "commuter" if _rng.randf() < 0.65 else "other"
+	var look := _look(kind)
+	var identity := _identity(kind, str(look.get("desc", "")), hour)
+	var access_x := Routes.access_x(true, shift)
+	people.append({
+		"id": _next_id, "kind": kind, "sheet": int(look.sheet), "row": int(look.row),
+		"desc": str(look.get("desc", "")),
+		"x": door_x - 2.0, "spawn_x": door_x - 2.0, "door_x": door_x,
+		"dir": -1, "speed": 19.0, "walk_distance": 0.0, "promenade": false,
+		"lane": _rng.randi_range(0, 2), "target": access_x,
+		"trip": "from_rideshare", "umbrella": _rng.randf() < 0.75,
+		"stage": "alight_car", "boards": true, "progress": 0.0, "down": true,
+		"alight_t": 0.0, "accel_t": 0.0,
+		"identity": identity, "seed": _rng.randi(), "hour": hour,
+	})
+	_next_id += 1
+
+func _try_spawn_bike_commuter(hour: float, width: float, shift: float) -> void:
+	var slot := StreetFurniture.claim_free_metro_slot()
+	if slot < 0:
+		return
+	var kind := "commuter" if _rng.randf() < 0.55 else "other"
+	var look := _look(kind)
+	var identity := _identity(kind, str(look.get("desc", "")), hour)
+	var target_x := StreetFurniture.metro_slot_x(slot, shift)
+	people.append({
+		"id": _next_id, "kind": kind, "sheet": int(look.sheet), "row": int(look.row),
+		"desc": str(look.get("desc", "")),
+		"x": width + 24.0, "spawn_x": width + 24.0,
+		"dir": -1, "speed": 58.0, "walk_distance": 0.0, "promenade": false,
+		"lane": 1, "target": target_x,
+		"trip": "bike_to_metro", "umbrella": false,
+		"stage": "bike_ride", "boards": true, "progress": 0.0, "down": true,
+		"bike_slot": slot, "bike_design": slot % 3, "park_t": 0.0,
+		"identity": identity, "seed": _rng.randi(), "hour": hour,
+	})
+	_next_id += 1
 
 func _spawn_vehicle_alights(hour: float, station: Dictionary, sec: float) -> void:
 	var metro_open := Transit.passenger_crossing_allowed(sec, "metro")
@@ -338,11 +582,13 @@ func _spawn_vehicle_alights(hour: float, station: Dictionary, sec: float) -> voi
 				"x": door, "spawn_x": door, "dir": -1, "speed": speed, "walk_distance": _rng.randf() * 12.0, "promenade": false,
 				"lane": k % 2, "target": Routes.BOTTOM_X + shift + Routes.UP_OFFSET.x, "trip": "from_metro", "umbrella": _rng.randf() < 0.75,
 				"stage": "alight_metro", "boards": false, "progress": 0.0, "down": false, "door_x": door, "board_t": 1.0 + k * 0.08,
+				"alight_hold": 0.0,
 				"identity": _identity(kind, str(look.get("desc", "")), hour), "seed": _rng.randi(), "hour": hour,
 			})
 			_next_id += 1
 	_last_metro_open = metro_open
-	for entry in [["near_bus", false, 1100.0], ["far_bus", true, 700.0]]:
+	# Alighting passengers appear in the real doorway of the bus that just opened.
+	for entry in [["near_bus", false, bus_door_near_x], ["far_bus", true, bus_door_far_x]]:
 		var bus_open := Transit.passenger_crossing_allowed(sec, str(entry[0]))
 		var was_open := _last_far_bus_open if bool(entry[1]) else _last_near_bus_open
 		if bus_open and not was_open and hour >= 6.0 and hour < 23.2:
@@ -357,6 +603,7 @@ func _spawn_vehicle_alights(hour: float, station: Dictionary, sec: float) -> voi
 					"walk_distance": _rng.randf() * 10.0, "promenade": bool(entry[1]), "lane": k % 3,
 					"target": -1.0, "trip": "from_bus", "umbrella": _rng.randf() < 0.75,
 					"stage": "alight_bus", "boards": false, "progress": 0.0, "down": false, "board_t": 1.0 + k * 0.12,
+					"alight_hold": 0.0,
 					"identity": _identity(kind, str(look.get("desc", "")), hour), "seed": _rng.randi(), "hour": hour,
 				})
 				_next_id += 1
@@ -532,6 +779,20 @@ func describe(p: Dictionary, raining: bool) -> Dictionary:
 		"from_bus":
 			going = "刚下 3 路公交，步行去附近"
 			mood = "轻松"
+		"from_rideshare":
+			going = "刚坐网约车到路口，准备进%s站坐 %s" % [MetroLine.station(), MetroLine.line()]
+			mood = "赶时间"
+		"bike_to_metro":
+			var bst := str(p.get("stage", "walk"))
+			if bst == "bike_ride":
+				going = "骑共享单车去%s地铁口停放区" % MetroLine.station()
+				mood = "轻快"
+			elif bst == "bike_park":
+				going = "在地铁口指定区域停好共享单车并落锁"
+				mood = "稳妥"
+			else:
+				going = "停好共享单车，步行进%s站坐 %s" % [MetroLine.station(), MetroLine.line()]
+				mood = "顺畅"
 		_:
 			# Local errands that fit the hour they are out.
 			var local := ["附近便利店买早餐", "步行去附近公司上班", "华强北办事"]
@@ -547,6 +808,9 @@ func describe(p: Dictionary, raining: bool) -> Dictionary:
 			mood = "悠闲" if p.kind == "other" else "平静"
 	if p.kind == "student": mood = "和同学约好一起走，挺开心" if hour < 12.0 else "放学了，很开心"
 	if raining and not p.umbrella: mood = "没带伞，小跑着避雨"
+	if str(p.get("stage", "walk")) in ["missed_bus", "missed_metro"]:
+		mood = "没赶上车，有点懊恼"
+		going = "车门刚刚关上，%s" % ("在站台上等下一趟" if str(p.get("stage", "")) == "missed_metro" else "在原地等下一班 3 路")
 	var org_label := str(who.get("org_label", "公司"))
 	var org_val := str(who.get("company", "深圳本地企业"))
 	return {
