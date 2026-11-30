@@ -105,7 +105,7 @@ var weather_icon: PixelIcon
 var weather_label: Label
 
 var _ui_font: Font
-var _mono_font: SystemFont
+var _mono_font: Font
 var _scale := 1.0
 var _last_clock_bbcode := ""
 var _last_city_text := ""
@@ -131,8 +131,7 @@ static func period_name(sun_elevation: float, _daylight: float, hour: int) -> St
 
 func build(parent: Node, ui_font: Font, view_size: Vector2) -> void:
 	_ui_font = ui_font
-	_mono_font = SystemFont.new()
-	_mono_font.font_names = PackedStringArray(["SF Mono", "Menlo", "Consolas", "Roboto Mono", "PingFang SC", "Microsoft YaHei"])
+	_mono_font = GameFont.mono()
 	_mono_font.allow_system_fallback = true
 
 	layer = CanvasLayer.new()

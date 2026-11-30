@@ -138,8 +138,8 @@ var _station_select: OptionButton
 var _settings_scroll: ScrollContainer
 var _settings_box: VBoxContainer
 var _settings_toggle: Button
-var _screen_font: SystemFont
-var _ui_font: SystemFont
+var _screen_font: Font
+var _ui_font: Font
 var walk_sheets: Array[Texture2D] = [WALK, WALK_EXTRA, WALK_MORE, WALK_FOUR, WALK_FIVE]
 var walk_sheets_smooth: Array[Texture2D] = []
 var walk_sheets_reversed: Array[Texture2D] = []
@@ -229,16 +229,9 @@ func _ready() -> void:
 	add_child(_http)
 	_configure_proxy()
 	_http.request_completed.connect(_on_weather_completed)
-	var ui_names := PackedStringArray(["PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "SimHei", "Arial"])
-	_screen_font = SystemFont.new()
-	_screen_font.font_names = ui_names
-	# Signs are drawn at 4–11 scene pixels and then scaled ~2.6× to the screen.
-	# A distance-field font stays sharp at that scale instead of a blurred bitmap.
-	_screen_font.multichannel_signed_distance_field = true
-	_screen_font.msdf_size = 48
-	_ui_font = SystemFont.new()
-	_ui_font.font_names = ui_names
-	_ui_font.allow_system_fallback = true
+	# A Web build has no system CJK font, so GameFont picks the bundled subset there.
+	_screen_font = GameFont.screen()
+	_ui_font = GameFont.ui()
 	_build_panel()
 	_build_sky_hud()
 	_now_playing = NowPlayingScript.new()

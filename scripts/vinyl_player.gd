@@ -20,7 +20,7 @@ const EXPANDED_H := 120.0
 const MINI_H := 30.0
 
 var ui_font: Font
-var mono_font: SystemFont
+var mono_font: Font
 var mini_mode := false
 
 var _snap: Dictionary = {"state": "idle", "title": "", "artist": "", "album": "", "source": "", "position": 0.0, "duration": 0.0, "controls": false}
@@ -38,8 +38,7 @@ var _btn_rects: Array[Rect2] = []
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	mono_font = SystemFont.new()
-	mono_font.font_names = PackedStringArray(["SF Mono", "Menlo", "Consolas", "PingFang SC"])
+	mono_font = GameFont.mono()
 	mono_font.allow_system_fallback = true
 	mouse_entered.connect(func() -> void:
 		_hovered = true
